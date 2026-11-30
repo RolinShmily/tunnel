@@ -183,7 +183,9 @@ proxy-groups:
   # proxy that passes its health check, so Reality wins whenever it is up and
   # Hysteria2 / CF-CDN are only reached when everything above them has failed.
   # Direct sits last so proxy traffic never falls out of the tunnel while any
-  # node is reachable. `max-failed-times: 3` absorbs single-probe jitter;
+  # node is reachable. `max-failed-times: 3` forces an out-of-schedule health
+  # check after 3 consecutive dial failures, so a node that dies between
+  # `interval` ticks still gets demoted quickly instead of black-holing traffic.
   # `lazy` is off so Direct stays probed and is ready the moment it is needed.
   - name: Auto
     type: fallback
