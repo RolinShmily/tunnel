@@ -167,7 +167,10 @@ proxy-groups:
       - CF-CDN
       - Direct
 
-  - name: Auto
+  # ProxyPool ranks nodes only -- Direct is deliberately excluded, otherwise
+  # url-test would always pick it (no crypto, no detour => structurally fastest)
+  # and silently send proxy traffic direct.
+  - name: ProxyPool
     type: url-test
     url: https://www.gstatic.com/generate_204
     interval: 300
@@ -179,6 +182,17 @@ proxy-groups:
       - Reality
       - Hysteria2
       - CF-CDN
+
+  # Auto keeps proxy-first failover semantics: the whole pool is tried before
+  # Direct is considered. `lazy` is off so Direct stays reachable without traffic.
+  - name: Auto
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    timeout: 5000
+    max-failed-times: 3
+    proxies:
+      - ProxyPool
       - Direct
 
 rules:
