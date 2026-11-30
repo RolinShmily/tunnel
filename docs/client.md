@@ -18,9 +18,9 @@
 
 ## 通用约定
 
-- **代理组**：精简为 `Proxy`（手动选择）+ `Auto`（fallback 自动切换：`Reality` → `Hysteria2` → `CF-CDN` → `Direct`）+ `Direct`，不拆分多服务分组。
+- **代理组**：精简为 `Proxy`（手动选择）+ `Auto`（`url-test` 自动择优：`Reality` / `Hysteria2` / `CF-CDN` / `Direct`）+ `Direct`，不拆分多服务分组。`Auto` 采用 `url-test` 而非 `fallback`，配合 `tolerance: 100`（新节点需快 100ms 以上才切换）、`max-failed-times: 3`（连续 3 次探测失败才判定死亡）与 `timeout: 5000`，避免单次探测抖动即触发切换打断已有 UDP 会话；`Proxy` 组的可用性兜底由 Tailscale/Headscale 的 `Direct` 规则独立保证，不依赖 `Auto`。
 - **双栈 vs `-v4only`**：`-v4only` 关闭 `ipv6` 与 `dns.ipv6`，并在私网/Tailscale 规则之后通过 `IP-CIDR6,::/0,REJECT,no-resolve` 快速拒绝公网 IPv6，避免无 IPv6 环境下直连报错或卡顿。
-- **DNS 与分流**：FakeIP 模式 + `prefer-h3: true`，按 `nameserver-policy` 分流国内/海外解析；非 CN 域名拦截 `UDP 443`（QUIC 回退 HTTP/2）；全量采用 `.mrs` 二进制 `rule-providers`。
+- **DNS 与分流**：FakeIP 模式 + `prefer-h3: false`（DoH 走 TCP；`prefer-h3: true` 会让 DoH3 依赖 UDP，代理抖动时出现 `[UDP] dial Proxy mihomo --> 8.8.8.8:443 i/o timeout` 导致全屋 DNS 超时），按 `nameserver-policy` 分流国内/海外解析；非 CN 域名拦截 `UDP 443`（QUIC 回退 HTTP/2，`REJECT` 返回 RST 使客户端立即回落而非等待超时）；全量采用 `.mrs` 二进制 `rule-providers`。
 - **双 TUN 与单 TUN 边界**：
   - 官方 Tailscale 统一区分「内网数据面/P2P UDP 直连」与「官方控制面/官网/DERP TCP 代理」：`tailscale.com` / `tailscale.io` 通过代理 DNS（`8.8.8.8#Proxy`）解析真实 IP 并排除 FakeIP，TCP 连接经 `custom_proxy` 走 `Proxy`，而 `tailscaled` UDP 与 `41641` P2P / STUN 由 `RULE-SET,tailscale,Direct` 优先直连。
   - 前 6 份双 TUN 模板在 `tun.route-exclude-address` 排除 Tailnet 网段，并将 `+.ts.net` 在 `dns.nameserver-policy` 指向本地 MagicDNS（`100.100.100.100`），适配系统独立 Tailscale 客户端。

@@ -125,7 +125,7 @@ dns:
   enable: true
   listen: 0.0.0.0:1053 # avoid conflict with dnsmasq/systemd-resolved on :53
   cache-algorithm: arc
-  prefer-h3: true
+  prefer-h3: false
   ipv6: false
   enhanced-mode: fake-ip
   fake-ip-ttl: 10
@@ -181,11 +181,13 @@ proxy-groups:
       - Direct
 
   - name: Auto
-    type: fallback
+    type: url-test
     url: https://www.gstatic.com/generate_204
     interval: 300
     lazy: true
-    timeout: 3000
+    timeout: 5000
+    tolerance: 100
+    max-failed-times: 3
     proxies:
       - Reality
       - Hysteria2
