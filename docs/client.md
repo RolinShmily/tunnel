@@ -18,10 +18,11 @@
 
 ## 通用约定
 
-- **代理组**：精简为 `Proxy`（手动选择）+ `ProxyPool`（`url-test` 节点排序）+ `Auto`（`fallback` 代理优先回退）+ `Direct`，不拆分多服务分组。
-  - **`ProxyPool`** 仅在 `Reality` / `Hysteria2` / `CF-CDN` 之间按延迟排序，**刻意排除 `Direct`**：`url-test` 取最低延迟，而 `Direct` 无加密、无绕路，结构性永远最快，一旦纳入就会在节点抖动时静默把代理流量直连。
-  - **`Auto`** 为 `fallback`，依次尝试 `ProxyPool` → `Direct`，保留「代理全部不可用才回落直连」的语义。`fallback` 语义本身已是代理优先，因此无需 `url-test` 的 `tolerance`；`max-failed-times: 3` 保证单次探测抖动不触发切换，`timeout: 5000` 容忍瞬时高延迟。
-  - `Auto` 未启用 `lazy`，避免无流量时跳过健康检查导致 `Direct` 一直不可达；`ProxyPool` 保留 `lazy: true` 以降低空闲开销。
+- **代理组**：精简为 `Proxy`（手动选择）+ `Auto`（`fallback` 严格优先级回退）+ `Direct`，不拆分多服务分组。
+  - **`Auto`** 为 `fallback`，按**固定顺序** `Reality` → `Hysteria2` → `CF-CDN` → `Direct` 取第一个健康检查通过的节点，**不做延迟比较**。`Reality` 只要能通就一定选它，`Hysteria2` / `CF-CDN` 仅在上游节点确实不可用时才接管，`Direct` 置于末位保证只要还有节点可用，代理流量就不会脱离隧道。
+  - `fallback` 语义本身已是「固定优先级 + 不可用才降级」，**无需 `url-test`**：`url-test` 按延迟排序，会让快但非首选的节点抢占（且 `Direct` 无加密无绕路，结构性永远最快，纳入后必然抢占代理流量）。
+  - `max-failed-times: 3` 吸收单次探测抖动，避免瞬时就降级；`timeout: 5000` 容忍瞬时高延迟。
+  - `Auto` 未启用 `lazy`，避免无流量时跳过健康检查导致 `Direct` 处于过期状态；末位的 `Direct` 必须保持被探测，才能在需要时立即接管。
   - `Proxy` 组的可用性兜底由 Tailscale/Headscale 的 `Direct` 规则独立保证，不依赖 `Auto`。
 - **组切换不会中断已建立的连接**：Mihomo 在连接建立时即绑定具体 outbound 实例，策略组切换只影响后续新建连接的选路，不会触碰已建立的 TCP/UDP 会话。实测（`type: select` 组，切换前后同一连接 ID 保持，`chains` 跟随新组）：
 
@@ -31,7 +32,7 @@
   | UDP 会话跨切换 | 切换前后均正常收发 |
   | 切换瞬间丢包（60 包 / 0.1s 间隔） | 丢包 0 |
 
-  因此排查游戏卡顿时**不应把「策略组切换」当作抖动源**。旧版 `fallback` 的问题在于切换**过于频繁**（`timeout: 3000` 且无 `max-failed-times`，单次探测超时即切），而非切换动作本身；且 `fallback` 取的是「顺序上第一个探测通过的」而非延迟最低的，可能切到实际很慢的节点。当前配置用 `max-failed-times: 3` + `timeout: 5000` + `ProxyPool` 的 `url-test` 同时解决了这两点。
+  因此排查游戏卡顿时**不应把「策略组切换」当作抖动源**。旧版 `fallback` 的问题在于切换**过于频繁**（`timeout: 3000` 且无 `max-failed-times`，单次探测超时即切），而非切换动作本身；当前配置用 `max-failed-times: 3` + `timeout: 5000` 解决这一点，并用固定优先级顺序代替延迟比较，避免选到「延迟低但非首选」的节点。
 
   真正的抖动源应在 Mihomo 之外排查：无线省电模式（实测关闭后 p90 延迟抖动降约 58%）、上行带宽饱和、以及节点自身的延迟波动（可通过 `journalctl -u mihomo | grep -E "timeout|switch|dial"` 在卡顿时刻确认是否与 Mihomo 相关）。
 - **双栈 vs `-v4only`**：`-v4only` 关闭 `ipv6` 与 `dns.ipv6`，并在私网/Tailscale 规则之后通过 `IP-CIDR6,::/0,REJECT,no-resolve` 快速拒绝公网 IPv6，避免无 IPv6 环境下直连报错或卡顿。
