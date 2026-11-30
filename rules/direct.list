@@ -17,9 +17,16 @@ IP-CIDR,172.32.0.0/12,no-resolve
 DOMAIN,steamcdn-a.akamaihd.net
 DOMAIN-SUFFIX,cm.steampowered.com
 DOMAIN-SUFFIX,steamserver.net
+# Steam depot download CDN (cache*-<pop>.steamcontent.com)
+# Direct is ~600ms faster than proxy for HK cache nodes.
+# Boundary: matches only *.steamcontent.com, NOT steamusercontent.com / steamstatic.com
+DOMAIN-SUFFIX,steamcontent.com
 
 # CS2 & TGPRO community servers direct
-PROCESS-NAME,cs2.exe
+# NOTE: no PROCESS-NAME rule here. Process matching only works for connections
+# originating on the Mihomo host itself (desktop TUN / system proxy); it never
+# matches LAN-forwarded traffic on a transparent gateway, and on Windows it would
+# force api.steampowered.com / steamcommunity.com direct, which is unreachable.
 DOMAIN-SUFFIX,tgpro.top
 DOMAIN-SUFFIX,tgpro.net
 DOMAIN-SUFFIX,tgprocs.net
