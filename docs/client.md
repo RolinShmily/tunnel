@@ -23,6 +23,17 @@
   - **`Auto`** 为 `fallback`，依次尝试 `ProxyPool` → `Direct`，保留「代理全部不可用才回落直连」的语义。`fallback` 语义本身已是代理优先，因此无需 `url-test` 的 `tolerance`；`max-failed-times: 3` 保证单次探测抖动不触发切换，`timeout: 5000` 容忍瞬时高延迟。
   - `Auto` 未启用 `lazy`，避免无流量时跳过健康检查导致 `Direct` 一直不可达；`ProxyPool` 保留 `lazy: true` 以降低空闲开销。
   - `Proxy` 组的可用性兜底由 Tailscale/Headscale 的 `Direct` 规则独立保证，不依赖 `Auto`。
+- **组切换不会中断已建立的连接**：Mihomo 在连接建立时即绑定具体 outbound 实例，策略组切换只影响后续新建连接的选路，不会触碰已建立的 TCP/UDP 会话。实测（`type: select` 组，切换前后同一连接 ID 保持，`chains` 跟随新组）：
+
+  | 测试 | 结果 |
+  | --- | --- |
+  | TCP 长连接跨切换 | 切换后连接继续传输 18s，未断开 |
+  | UDP 会话跨切换 | 切换前后均正常收发 |
+  | 切换瞬间丢包（60 包 / 0.1s 间隔） | 丢包 0 |
+
+  因此排查游戏卡顿时**不应把「策略组切换」当作抖动源**。旧版 `fallback` 的问题在于切换**过于频繁**（`timeout: 3000` 且无 `max-failed-times`，单次探测超时即切），而非切换动作本身；且 `fallback` 取的是「顺序上第一个探测通过的」而非延迟最低的，可能切到实际很慢的节点。当前配置用 `max-failed-times: 3` + `timeout: 5000` + `ProxyPool` 的 `url-test` 同时解决了这两点。
+
+  真正的抖动源应在 Mihomo 之外排查：无线省电模式（实测关闭后 p90 延迟抖动降约 58%）、上行带宽饱和、以及节点自身的延迟波动（可通过 `journalctl -u mihomo | grep -E "timeout|switch|dial"` 在卡顿时刻确认是否与 Mihomo 相关）。
 - **双栈 vs `-v4only`**：`-v4only` 关闭 `ipv6` 与 `dns.ipv6`，并在私网/Tailscale 规则之后通过 `IP-CIDR6,::/0,REJECT,no-resolve` 快速拒绝公网 IPv6，避免无 IPv6 环境下直连报错或卡顿。
 - **DNS 与分流**：FakeIP 模式 + `prefer-h3: false`（DoH 走 TCP；`prefer-h3: true` 会让 DoH3 依赖 UDP，代理抖动时出现 `[UDP] dial Proxy mihomo --> 8.8.8.8:443 i/o timeout` 导致全屋 DNS 超时），按 `nameserver-policy` 分流国内/海外解析；非 CN 域名拦截 `UDP 443`（QUIC 回退 HTTP/2，`REJECT` 返回 RST 使客户端立即回落而非等待超时）；全量采用 `.mrs` 二进制 `rule-providers`。
 - **双 TUN 与单 TUN 边界**：
