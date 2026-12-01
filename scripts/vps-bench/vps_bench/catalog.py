@@ -28,6 +28,12 @@ class ToolSpec:
     url_template: str = ""
     needs_port: bool = False
     mutates_system: bool = False
+    requires_root: bool = False
+    min_free_mb: int = 0
+    avoid_tmp: bool = False
+    unreliable_exit_codes: tuple[int, ...] = ()
+    exit_code_note: str = ""
+    caveats: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -48,6 +54,17 @@ TOOLS: tuple[ToolSpec, ...] = (
         scope_note="VPS 内执行 · 约 3~8 分钟 · 中少量流量（深度模式常用组合 v+y+y+y）",
         homepage="https://github.com/LloydAsp/NodeQuality",
         upstream_cmd="bash <(curl -sL https://run.NodeQuality.com)",
+        requires_root=True,
+        min_free_mb=1536,
+        avoid_tmp=True,
+        unreliable_exit_codes=(1,),
+        exit_code_note="上游 post_cleanup 即使全流程成功也固定返回退出码 1，请以终端输出或报告链接判定成败",
+        caveats=(
+            "需 root 权限（chroot + mount）及约 1.5 GB 空余磁盘；不可在 /tmp 或 tmpfs 运行（可用 -d <目录> 指定工作目录）",
+            "即使全流程成功，上游 post_cleanup 也固定返回退出码 1，不能以退出码判定成败",
+            "运行结束会将 result.zip 自动上传至 api.nodequality.com 并生成公开链接，属上游既定行为",
+            "内置 NetQuality 的「国内测速」依赖上游公共测速节点，全部返回 ERROR 属上游无可用节点而非本机故障（可补跑 tcpquality / iperf3）",
+        ),
     ),
     ToolSpec(
         id="ecs",
@@ -168,7 +185,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         summary="国际及多地区本土流媒体解锁检测",
         scope_note="VPS 内执行 · 约 1~2 分钟 · 极低流量",
         homepage="https://github.com/lmc999/RegionRestrictionCheck",
-        upstream_cmd="bash <(curl -L -s check.unlock.media)",
+        upstream_cmd="bash <(curl -fsSL https://raw.githubusercontent.com/lmc999/RegionRestrictionCheck/main/check.sh)",
     ),
     ToolSpec(
         id="iplark",

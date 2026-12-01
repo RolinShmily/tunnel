@@ -84,8 +84,9 @@ def save_markdown_report(
         ])
         for rec in records:
             cmd_safe = rec.command_preview.replace("|", "\\|")
+            rc_cell = f"`{rec.returncode}`（{rec.rc_note}）" if rec.rc_note else f"`{rec.returncode}`"
             lines.append(
-                f"| {rec.timestamp} | `{rec.tool_id}` ({rec.tool_name}) | {rec.mode} | `{rec.returncode}` | `{cmd_safe}` |"
+                f"| {rec.timestamp} | `{rec.tool_id}` ({rec.tool_name}) | {rec.mode} | {rc_cell} | `{cmd_safe}` |"
             )
         lines.append("")
 

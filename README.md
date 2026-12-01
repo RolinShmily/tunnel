@@ -28,7 +28,7 @@ Personal network configuration templates, custom rules, and helper scripts.
 - [masonr/yet-another-bench-script](https://github.com/masonr/yet-another-bench-script) — International VPS benchmark (`YABS`) for virtualization flags, mixed `fio` disk I/O, global `iperf3`, and Geekbench 6.
 - [nxtrace/NTrace-core](https://github.com/nxtrace/NTrace-core) — Visual traceroute CLI (`NextTrace`) with ASN and carrier route tagging.
 - [ibsgss/TcpQuality](https://github.com/ibsgss/TcpQuality) — Return-path TCP large-packet and single-thread speed check to China Telecom, Unicom, Mobile, and CERNET.
-- [lmc999/RegionRestrictionCheck](https://github.com/lmc999/RegionRestrictionCheck) — International and regional streaming media unlock checker (`check.unlock.media`).
+- [lmc999/RegionRestrictionCheck](https://github.com/lmc999/RegionRestrictionCheck) — International and regional streaming media unlock checker (fetched directly from `main/check.sh`).
 - [Ookla Speedtest CLI](https://www.speedtest.net/apps/cli) — Official bandwidth test CLI (`speedtest`) for verifying server port speed.
 - [iPerf3](https://iperf.fr/) & [ar51an/iperf3-win-builds](https://github.com/ar51an/iperf3-win-builds) — End-to-end TCP/UDP throughput and stability benchmark (with Windows binary distribution reference).
 

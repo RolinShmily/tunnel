@@ -27,6 +27,7 @@ class RunRecord:
     mode: str
     command_preview: str
     returncode: int
+    rc_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,37 @@ def build_local_argv(shell_cmd: str) -> list[str]:
     if shutil.which("bash"):
         return ["bash", "-lc", shell_cmd]
     return ["sh", "-c", shell_cmd]
+
+
+def build_vps_shell_cmd(tool: ToolSpec, *, with_preflight: bool = False) -> str:
+    if not with_preflight or not (tool.requires_root or tool.avoid_tmp or tool.min_free_mb > 0):
+        return tool.upstream_cmd
+
+    tool_label = shlex.quote(tool.name)
+    checks: list[str] = ["_nq_err=0"]
+    if tool.requires_root:
+        root_msg = shlex.quote(f"[前置检查] {tool.name} 需要 root 权限（chroot + mount），请改用 root 或 sudo 运行。")
+        checks.append(f'[ "$(id -u)" -eq 0 ] || {{ echo {root_msg} >&2; _nq_err=1; }}')
+    if tool.avoid_tmp or tool.min_free_mb > 0:
+        checks.append('_nq_cwd="$(pwd -P)"')
+    if tool.avoid_tmp:
+        checks.append('_nq_fs="$(df -PT . 2>/dev/null | awk \'NR==2{print $2}\')"')
+        checks.append(
+            f'case "$_nq_cwd" in /tmp|/tmp/*) '
+            f'echo "[前置检查] 不可在 $_nq_cwd (${{_nq_fs:-unknown}}) 运行 "{tool_label}"，请先切换到持久化磁盘目录（如 /root）。" >&2; _nq_err=1;; '
+            f'*) if [ "$_nq_fs" = "tmpfs" ]; then '
+            f'echo "[前置检查] 当前目录 $_nq_cwd 位于 tmpfs，不可运行 "{tool_label}"，请先切换到持久化磁盘目录（如 /root）。" >&2; _nq_err=1; fi;; esac'
+        )
+    if tool.min_free_mb > 0:
+        checks.append("_nq_mb=\"$(df -Pk . 2>/dev/null | awk 'NR==2 && $4 ~ /^[0-9]+$/ {print int($4/1024)}')\"")
+        gb_label = f"{tool.min_free_mb / 1024:.1f}"
+        checks.append(
+            f'if [ -n "$_nq_mb" ] && [ "$_nq_mb" -lt {tool.min_free_mb} ]; then '
+            f'echo "[前置检查] 当前目录 $_nq_cwd 可用空间仅 ${{_nq_mb}} MB，低于 "{tool_label}" 所需的约 {tool.min_free_mb} MB（{gb_label} GB）。" >&2; _nq_err=1; fi'
+        )
+    checks.append('[ "$_nq_err" -eq 0 ] || exit 2')
+    checks.append(tool.upstream_cmd)
+    return "; ".join(checks)
 
 
 def build_execution_argv(

@@ -26,6 +26,7 @@ from .probe import (
     build_readonly_sys_check_cmd,
     build_ssh_target,
     check_local_tools,
+    check_tool_preflight,
     detect_local_public_ip,
     detect_time_period,
     has_gui_browser,
@@ -41,6 +42,7 @@ from .runner import (
     build_nexttrace_install_cmd,
     build_speedtest_cmd,
     build_speedtest_install_cmd,
+    build_vps_shell_cmd,
     format_argv,
     now_str,
     open_url_safe,
@@ -85,10 +87,12 @@ class BenchApp:
         target: TargetConfig,
         style: Style,
         report_dir: Path | None = None,
+        skip_preflight: bool = False,
     ) -> None:
         self.target = target
         self.st = style
         self.report_dir = report_dir or default_report_dir()
+        self.skip_preflight = skip_preflight
         self.records: list[RunRecord] = []
 
     def _ask(self, prompt: str, default: str = "") -> str:
@@ -111,6 +115,7 @@ class BenchApp:
 
     def _record(self, tool: ToolSpec, argv: list[str] | str, rc: int) -> None:
         preview = argv if isinstance(argv, str) else format_argv(argv)
+        rc_note = "非成败判据" if (tool.exit_code_note and rc in tool.unreliable_exit_codes) else ""
         self.records.append(
             RunRecord(
                 timestamp=now_str(),
@@ -119,6 +124,7 @@ class BenchApp:
                 mode=self.target.mode,
                 command_preview=preview,
                 returncode=rc,
+                rc_note=rc_note,
             )
         )
 
@@ -230,6 +236,10 @@ class BenchApp:
             print(" 原始命令 :")
             for line in tool.upstream_cmd.splitlines():
                 print(f"   {self.st.dim('$')} {line}")
+        if tool.caveats:
+            print(self.st.yellow(" 运行须知 :"))
+            for note in tool.caveats:
+                print(f"   {self.st.yellow('!')} {note}")
         print(self._rule())
 
     def handle_tool(self, tool: ToolSpec) -> None:
@@ -322,17 +332,38 @@ class BenchApp:
                 self.switch_target_menu()
             return
 
-        argv = build_execution_argv(self.target, tool.upstream_cmd, interactive=True)
-        print(f" 执行命令 : {self.st.dim(format_argv(argv))}\n")
+        display_argv = build_execution_argv(self.target, tool.upstream_cmd, interactive=True)
+        preflight_issues = [] if self.skip_preflight else check_tool_preflight(self.target, tool)
+        has_preflight_rules = bool(tool.requires_root or tool.avoid_tmp or tool.min_free_mb > 0)
+        print(f" 执行命令 : {self.st.dim(format_argv(display_argv))}")
+        if self.target.mode == "ssh" and has_preflight_rules and not self.skip_preflight:
+            print(self.st.dim(" 远端守卫 : SSH 会话内自动校验 root / 非 /tmp(tmpfs) / 空余磁盘（不满足则退出码 2）"))
+        if preflight_issues:
+            print(self.st.red("\n 前置检查未通过："))
+            for issue in preflight_issues:
+                print(f"   {self.st.red('-')} {issue}")
+        print()
         print("  [1] 立即运行（交互透传）")
         print("  [2] 仅打印原始上游命令")
         print("  [0] 返回")
         choice = self._ask("请选择", "0")
         if choice == "1":
+            bypass_guard = self.skip_preflight
+            if preflight_issues:
+                if self._ask("存在上述前置检查问题，仍强行执行？(y/N)", "n").lower() != "y":
+                    print(self.st.yellow("已取消执行。"))
+                    return
+                bypass_guard = True
+            use_remote_guard = (self.target.mode == "ssh") and (not bypass_guard)
+            exec_cmd = build_vps_shell_cmd(tool, with_preflight=use_remote_guard)
+            exec_argv = build_execution_argv(self.target, exec_cmd, interactive=True)
             print(self.st.cyan("\n--- 运行开始（Ctrl+C 可中断并返回菜单）---\n"))
-            rc = run_interactive(argv)
-            self._record(tool, argv, rc)
-            print(self.st.cyan(f"\n--- 运行结束（退出码: {rc}）---"))
+            rc = run_interactive(exec_argv)
+            self._record(tool, display_argv, rc)
+            if tool.exit_code_note and rc in tool.unreliable_exit_codes:
+                print(self.st.yellow(f"\n--- 运行结束（退出码: {rc}；{tool.exit_code_note}）---"))
+            else:
+                print(self.st.cyan(f"\n--- 运行结束（退出码: {rc}）---"))
             self._pause()
         elif choice == "2":
             print(f"\n{tool.upstream_cmd}")
@@ -860,15 +891,31 @@ def _cmd_run(tool_id: str, app: BenchApp, *, dry_run: bool) -> int:
         app.handle_tool(tool)
         return 0
 
+    preflight_issues = [] if app.skip_preflight else check_tool_preflight(app.target, tool)
+    use_remote_guard = (app.target.mode == "ssh") and (not app.skip_preflight)
+    exec_cmd = build_vps_shell_cmd(tool, with_preflight=use_remote_guard)
     try:
-        argv = build_execution_argv(app.target, tool.upstream_cmd, interactive=True)
+        argv = build_execution_argv(app.target, exec_cmd, interactive=True)
     except ValueError as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 2
 
     if dry_run:
         print(format_argv(argv))
+        for issue in preflight_issues:
+            print(f"[前置检查警告] {issue}", file=sys.stderr)
         return 0
+
+    if tool.caveats:
+        print(app.st.yellow(f"[{tool.name} 运行须知]"), file=sys.stderr)
+        for note in tool.caveats:
+            print(f"  - {note}", file=sys.stderr)
+
+    if preflight_issues:
+        for issue in preflight_issues:
+            print(app.st.red(f"[前置检查失败] {issue}"), file=sys.stderr)
+        print("提示：请修正运行环境后重试，或附加 --skip-preflight 跳过前置检查。", file=sys.stderr)
+        return 2
 
     if tool.mutates_system:
         print(app.st.red(f"确认执行：{tool.name} 会修改系统配置。"))
@@ -876,7 +923,10 @@ def _cmd_run(tool_id: str, app: BenchApp, *, dry_run: bool) -> int:
             print("已取消。")
             return 1
 
-    return run_interactive(argv)
+    rc = run_interactive(argv)
+    if tool.exit_code_note and rc in tool.unreliable_exit_codes:
+        print(app.st.yellow(f"\n[提示] {tool.name} 退出码为 {rc}：{tool.exit_code_note}"), file=sys.stderr)
+    return rc
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -933,6 +983,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="配合 --run 或 --workflow 使用：仅预览命令/步骤，不执行",
     )
     parser.add_argument(
+        "--skip-preflight",
+        action="store_true",
+        help="跳过 root / 工作目录（/tmp, tmpfs）/ 磁盘空间前置检查",
+    )
+    parser.add_argument(
         "--report-dir",
         type=Path,
         default=None,
@@ -965,7 +1020,12 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_links(args.links, args.port, style)
 
     target = parse_target_spec(args.target, label=args.label, default_port=args.port)
-    app = BenchApp(target=target, style=style, report_dir=args.report_dir)
+    app = BenchApp(
+        target=target,
+        style=style,
+        report_dir=args.report_dir,
+        skip_preflight=args.skip_preflight,
+    )
 
     if args.workflow:
         return _cmd_workflow(args.workflow, app, dry_run=args.dry_run)

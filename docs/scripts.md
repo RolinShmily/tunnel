@@ -49,8 +49,8 @@ VPS 模版化测试流与单项第三方脚本统一启动菜单，纯 Python �
 | --- | --- |
 | `scripts/vps-bench/main.py` | CLI 与交互菜单入口（也可通过 `PYTHONPATH=scripts/vps-bench python3 -m vps_bench` 启动） |
 | `vps_bench/catalog.py` | 声明式注册表：全部上游脚本命令、外部站点 URL 模板、5 套模版化测试流与 5 个单项分类 |
-| `vps_bench/probe.py` | 目标解析（`local` / `ssh` / `ip`）、`ssh -G` 别名主机解析、DNS/公网 IP 探测与只读系统/BBR 快查命令生成 |
-| `vps_bench/runner.py` | 本机 / `ssh -t` 交互透传执行、外部链接渲染、`NextTrace` / `SpeedTest` / `iPerf3` 命令构造与 SSH 双端联动 |
+| `vps_bench/probe.py` | 目标解析（`local` / `ssh` / `ip`）、`ssh -G` 别名主机/端口/用户解析、DNS/公网 IP 探测、本机/SSH 前置检查与只读系统/BBR 快查命令生成 |
+| `vps_bench/runner.py` | 本机 / `ssh -t` 交互透传执行、远端前置守卫拼装、外部链接渲染、`NextTrace` / `SpeedTest` / `iPerf3` 命令构造与 SSH 双端联动 |
 | `vps_bench/report.py` | Markdown 测评记录导出（默认写入被 `.gitignore` 忽略的 `dist/bench-reports/`） |
 | `vps_bench/ui.py` | 终端交互菜单、向导交互与非交互 CLI 子命令调度 |
 
@@ -105,7 +105,7 @@ VPS 模版化测试流与单项第三方脚本统一启动菜单，纯 Python �
 
 | ID | 项目 / 站点 | 执行位置 | 覆盖范围 |
 | --- | --- | --- | --- |
-| `unlock` | [RegionRestrictionCheck](https://github.com/lmc999/RegionRestrictionCheck) | VPS 内 | 国际及多地区本土流媒体解锁检测（`check.unlock.media`） |
+| `unlock` | [RegionRestrictionCheck](https://github.com/lmc999/RegionRestrictionCheck) | VPS 内 | 国际及多地区本土流媒体解锁检测（直拉上游 GitHub `main/check.sh`，规避已停放的 `check.unlock.media`） |
 | `iplark` | [IPLARK](https://iplark.com/) | 外部 Web | 多源地理库原始数据与 ASN 历史变更记录（核验家宽/原生/广播 IP） |
 | `ipqs` | [IPQS](https://www.ipqualityscore.com/) | 外部 Web | IP 欺诈/代理/VPN 风险评分，支持页面切换严格等级 |
 
@@ -123,6 +123,11 @@ VPS 模版化测试流与单项第三方脚本统一启动菜单，纯 Python �
 
 - **上游解耦**：所有上游命令与链接模板均集中维护在 `catalog.py`，执行前完整展示原始上游命令与官网；任意项目均可直接复制原始命令脱离本脚本单独运行。
 - **高风险隔离**：只读查询/基准测试与会修改内核/系统配置的脚本严格分区；涉及系统变更的 `bbr-native` / `tcp-omnitt` / `ddns` 仅提供参考，不自动执行；`bbr-ylx` 需手动输入大写 `YES` 确认。
+- **前置检查与上游已知约束（`nodequality`）**：
+  - 需 `root` 权限（`chroot` + `mount`）及约 1.5 GB 空余磁盘，且不可在 `/tmp` 或 `tmpfs` 下运行（易因 tmpfs 容量不足触发 `No space left on device`；必要时可手动传 `-d <目录>` 指定工作目录）。`local` 模式在本机直接预检，`ssh` 模式先离线校验 SSH 登录用户并在单次 SSH 会话内附加远端守卫，不满足条件时以退出码 `2` 拦截（可用 `--skip-preflight` 跳过）。
+  - 上游 `post_cleanup` 即使全流程成功也固定返回退出码 `1`，不能以退出码判定成败，请以终端输出或报告链接为准（导出的 Markdown 报告会标注「非成败判据」）。
+  - 测试结束会自动将 `result.zip` 上传至 `api.nodequality.com` 并生成公开链接，属上游既定行为。
+  - 内置 `NetQuality` 的「国内测速」段依赖上游公共节点，若全部返回 `ERROR` 属上游无可用国内测速节点而非本机故障；回国/端到端测速可补跑 `tcpquality` 或 `iperf3`。
 - **测评记录沉淀**：菜单 `[r]` 可导出包含目标信息、当前时段标签（平峰 / 晚高峰 `20:00-23:00`）、全部外部查询链接、上游报告链接、备注与会话命令记录的 Markdown 文件至 `dist/bench-reports/`（可通过 `--report-dir` 指定目录）。
 
 ### 常用命令
