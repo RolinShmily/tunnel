@@ -1,0 +1,557 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/RolinShmily/tunnel/config.schema.json",
+  "title": "tunnel config.json",
+  "description": "Mirrored single-source configuration ({stacks, common, profiles} for both server and client), compiled by config.py into dist/server/ (sing-box) and dist/client/ (Mihomo). Comments (// or /* */) are accepted.",
+  "type": "object",
+  "required": ["server", "client"],
+  "additionalProperties": false,
+  "definitions": {
+    "stacksList": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["dual", "v4only"]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": ["dual", "v4only"]
+    },
+    "tlsBlock": {
+      "type": "object",
+      "description": "Standard TLS certificate & SNI settings shared across certificate-based protocols (anytls, hysteria2, vless-ws).",
+      "additionalProperties": false,
+      "properties": {
+        "sni": {
+          "type": "string",
+          "description": "TLS server_name (SNI) matching the server certificate (e.g. \"node.example.com\")."
+        },
+        "cert_path": {
+          "type": "string",
+          "description": "Absolute Linux path to TLS fullchain certificate on the VPS (e.g. \"/etc/ssl/fullchain.pem\"). Server-only."
+        },
+        "key_path": {
+          "type": "string",
+          "description": "Absolute Linux path to TLS private key on the VPS (e.g. \"/etc/ssl/privkey.pem\"). Server-only."
+        },
+        "skip_cert_verify": {
+          "type": "boolean",
+          "default": false,
+          "description": "Skip client/relay TLS certificate verification (keep false with valid CA certs)."
+        },
+        "alpn": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional TLS ALPN list (e.g. [\"h2\", \"http/1.1\"] for anytls)."
+        }
+      }
+    },
+    "realityBlock": {
+      "type": "object",
+      "description": "VLESS Reality camouflage & keypair settings.",
+      "additionalProperties": false,
+      "properties": {
+        "sni": {
+          "type": "string",
+          "description": "Reality ClientHello SNI domain (usually same as handshake_host, e.g. \"www.microsoft.com\")."
+        },
+        "public_key": {
+          "type": "string",
+          "description": "43-char Base64URL Reality public key (from `sing-box generate reality-keypair`). Client/relay outbound only."
+        },
+        "private_key": {
+          "type": "string",
+          "description": "43-char Base64URL Reality private key. Server inbound only."
+        },
+        "short_id": {
+          "type": "string",
+          "description": "2-16 even-length hex string (e.g. from `openssl rand -hex 4`). Shared by both ends."
+        },
+        "handshake_host": {
+          "type": "string",
+          "description": "Fallback target hostname for unauthenticated Reality handshakes (e.g. \"www.microsoft.com\"). Server inbound only."
+        },
+        "handshake_port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 443,
+          "description": "Fallback target port for handshake_host. Default: 443. Server inbound only."
+        }
+      }
+    },
+    "wsBlock": {
+      "type": "object",
+      "description": "WebSocket transport settings for vless-ws.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "WebSocket HTTP path starting with \"/\" (no whitespace, e.g. \"/ws-secret\")."
+        },
+        "max_early_data": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 2048,
+          "description": "0-RTT early data size in bytes. Default: 2048."
+        },
+        "early_data_header": {
+          "type": "string",
+          "default": "Sec-WebSocket-Protocol",
+          "description": "Early data HTTP header name. Default: \"Sec-WebSocket-Protocol\"."
+        }
+      }
+    },
+    "inboundSpec": {
+      "type": "object",
+      "required": ["name", "type", "port"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Unique display name in Mihomo (Proxy/Auto groups) and share URI #tag. Cannot be Auto, Direct, Proxy, Tailscale, or REJECT."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["vless-reality", "anytls", "hysteria2", "vless-ws"],
+          "description": "Protocol adapter type: vless-reality (TCP), anytls (TCP), hysteria2 (UDP), or vless-ws (TCP)."
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable/disable this inbound. Disabled entries skip validation and rendering."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Server listen port and client connect port. TCP and UDP ports are validated independently."
+        },
+        "tag": {
+          "type": "string",
+          "description": "Optional explicit sing-box inbound tag. Auto-generated when omitted."
+        },
+        "client": {
+          "type": "object",
+          "description": "Optional client-only overrides for this node (does not affect server inbound).",
+          "additionalProperties": false,
+          "properties": {
+            "host": {
+              "type": "string",
+              "description": "Override client connect host (e.g. Cloudflare optimized domain/IP for vless-ws). Falls back to server.common.host when omitted."
+            },
+            "auto": {
+              "type": "boolean",
+              "default": true,
+              "description": "Include this node in Mihomo Auto (fallback) priority group. Set false for manual-only selection in Proxy."
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "type": { "const": "vless-reality" } },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "uuid": {
+                "type": "string",
+                "description": "VLESS user UUID (e.g. from `sing-box generate uuid`)."
+              },
+              "flow": {
+                "type": "string",
+                "default": "xtls-rprx-vision",
+                "description": "VLESS flow control. Default: \"xtls-rprx-vision\" (disables smux on Mihomo)."
+              },
+              "client_fingerprint": {
+                "type": "string",
+                "default": "chrome",
+                "description": "uTLS fingerprint for client/relay outbound. Default: \"chrome\"."
+              },
+              "reality": { "$ref": "#/definitions/realityBlock" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "type": { "const": "anytls" } },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "password": {
+                "type": "string",
+                "minLength": 16,
+                "description": "AnyTLS shared password (>= 16 chars, no newlines)."
+              },
+              "tls": { "$ref": "#/definitions/tlsBlock" },
+              "client_fingerprint": {
+                "type": "string",
+                "default": "chrome",
+                "description": "uTLS fingerprint for client/relay outbound. Default: \"chrome\"."
+              },
+              "idle_session_check_interval": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 30,
+                "description": "Idle session check interval in seconds. Default: 30."
+              },
+              "idle_session_timeout": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 30,
+                "description": "Idle session timeout in seconds. Default: 30."
+              },
+              "min_idle_session": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 0,
+                "description": "Minimum warm idle sessions to retain. Default: 0."
+              },
+              "padding_scheme": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Optional sing-box AnyTLS padding_scheme array. Omit to use sing-box defaults. Server-only."
+              },
+              "user_name": {
+                "type": "string",
+                "description": "Optional sing-box AnyTLS user label for server logs/stats. Server-only."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "type": { "const": "hysteria2" } },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "password": {
+                "type": "string",
+                "minLength": 16,
+                "description": "Hysteria2 shared password (>= 16 chars, no newlines)."
+              },
+              "tls": { "$ref": "#/definitions/tlsBlock" },
+              "up_mbps": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Optional uplink bandwidth cap in Mbps."
+              },
+              "down_mbps": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Optional downlink bandwidth cap in Mbps."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "type": { "const": "vless-ws" } },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "uuid": {
+                "type": "string",
+                "description": "VLESS user UUID for WebSocket inbound."
+              },
+              "tls": { "$ref": "#/definitions/tlsBlock" },
+              "ws": { "$ref": "#/definitions/wsBlock" },
+              "client_fingerprint": {
+                "type": "string",
+                "default": "chrome",
+                "description": "uTLS fingerprint for client/relay outbound. Default: \"chrome\"."
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path to this JSON Schema for editor hover tooltips, autocomplete, and validation."
+    },
+    "server": {
+      "type": "object",
+      "description": "Server configuration mirroring client ({stacks, common, profiles}). Generates dist/server/sing-box*.json and feeds client nodes.",
+      "required": ["common"],
+      "additionalProperties": false,
+      "properties": {
+        "stacks": {
+          "$ref": "#/definitions/stacksList",
+          "description": "Default IP stacks for enabled server profiles (\"dual\" -> ::, \"v4only\" -> 0.0.0.0). Individual topologies and landing partners may override stacks."
+        },
+        "common": {
+          "type": "object",
+          "description": "Primary VPS host and protocol inbounds shared by direct/forward/relay server topologies and all clients.",
+          "required": ["inbounds"],
+          "additionalProperties": false,
+          "properties": {
+            "host": {
+              "type": "string",
+              "description": "Primary VPS IP or domain that clients connect to (not needed for --only server). Overridable per inbound via client.host."
+            },
+            "inbounds": {
+              "type": "array",
+              "description": "Ordered protocol list. Declaration order sets client Proxy & Auto (fallback) priority.",
+              "minItems": 1,
+              "items": { "$ref": "#/definitions/inboundSpec" }
+            }
+          }
+        },
+        "profiles": {
+          "type": "object",
+          "description": "Self-contained server topologies (maps 1:1 to server/profiles.json): standalone direct, L4 transparent forward pair, and protocol-level relay pair.",
+          "additionalProperties": false,
+          "properties": {
+            "direct": {
+              "type": "object",
+              "description": "[Profile: sing-box*.json] Standalone VPS hosting server.common.inbounds with direct outbound.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": true },
+                "stacks": { "$ref": "#/definitions/stacksList" }
+              }
+            },
+            "forward": {
+              "type": "object",
+              "description": "[Pair: sing-box-forward*.json + sing-box-forward-landing*.json] Transparent L4 TCP/UDP port relay (no double encryption, no rules). Forwarder relays non-CDN ports to landing_host; landing hosts server.common.inbounds.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": false },
+                "stacks": {
+                  "$ref": "#/definitions/stacksList",
+                  "description": "Optional stack override for the forwarder VPS (defaults to server.stacks)."
+                },
+                "landing_host": {
+                  "type": "string",
+                  "description": "Landing VPS IP or domain dialed by the forwarder. Direct IP is recommended (domain auto-injects sing-box local DNS)."
+                },
+                "landing_stacks": {
+                  "$ref": "#/definitions/stacksList",
+                  "description": "Optional stack override for the forward-landing VPS (defaults to server.stacks)."
+                }
+              }
+            },
+            "relay": {
+              "type": "object",
+              "description": "[Pair: sing-box-relay*.json + sing-box-relay-landing*.json] Protocol-level relay + landing pair. Relay decrypts server.common.inbounds and routes traffic to landing-out via route policy; landing hosts relay.landing.inbound.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": false },
+                "stacks": {
+                  "$ref": "#/definitions/stacksList",
+                  "description": "Optional stack override for the relay VPS (defaults to server.stacks)."
+                },
+                "route": {
+                  "type": "object",
+                  "description": "Relay outbound routing policy.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "default": {
+                      "type": "string",
+                      "enum": ["direct", "landing"],
+                      "default": "direct",
+                      "description": "\"direct\" (default): exit direct from relay VPS and send only landing_rule_sets / landing_domains to landing-out (e.g. AI clean-IP landing). \"landing\": route all traffic through landing-out (protocol translation)."
+                    },
+                    "landing_rule_sets": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "default": ["ai"],
+                      "description": "[Used when route.default=\"direct\"] Preset geosite aliases (ai, netflix, tiktok, disney, youtube, google, paypal, crypto) or custom remote .srs/.json rule-set URLs routed to landing-out."
+                    },
+                    "landing_domains": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "default": [],
+                      "description": "[Used when route.default=\"direct\"] Extra domain suffixes routed to landing-out (e.g. [\"claude.ai\", \"ip.sb\"])."
+                    },
+                    "download_detour": {
+                      "type": "string",
+                      "enum": ["direct", "landing-out"],
+                      "default": "direct",
+                      "description": "Outbound tag used by relay sing-box to fetch remote .srs rule-sets. Use \"direct\" for overseas relays or \"landing-out\" if the relay cannot reach GitHub directly."
+                    }
+                  }
+                },
+                "landing": {
+                  "type": "object",
+                  "description": "Landing VPS settings paired with this relay (generates both relay's landing-out outbound and sing-box-relay-landing*.json).",
+                  "additionalProperties": false,
+                  "properties": {
+                    "host": {
+                      "type": "string",
+                      "description": "Landing VPS IP or domain dialed by relay's landing-out. Direct IP is recommended (domain auto-injects sing-box local DNS)."
+                    },
+                    "stacks": {
+                      "$ref": "#/definitions/stacksList",
+                      "description": "Optional stack override for the relay-landing VPS (defaults to server.stacks)."
+                    },
+                    "inbound": {
+                      "$ref": "#/definitions/inboundSpec",
+                      "description": "Single protocol inbound on the landing VPS (and matching outbound on the relay VPS)."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "client": {
+      "type": "object",
+      "description": "Client configuration mirroring server ({stacks, common, profiles}). Generates dist/client/ Mihomo profiles, mihomo-clash-nodes.yaml, v2ray-nodes.txt, and uri.",
+      "required": ["common"],
+      "additionalProperties": false,
+      "properties": {
+        "stacks": {
+          "$ref": "#/definitions/stacksList",
+          "description": "Default IP stacks generated for each enabled client profile (\"dual\" = IPv4+IPv6, \"v4only\" = IPv4-only rejecting public IPv6)."
+        },
+        "common": {
+          "type": "object",
+          "description": "[Applies to: ALL enabled client profiles] Shared Mihomo API secret, GitHub mirror prefix, and optional overlays.",
+          "required": ["api_secret"],
+          "additionalProperties": false,
+          "properties": {
+            "api_secret": {
+              "type": "string",
+              "minLength": 16,
+              "description": "[Required | All client profiles] Mihomo external-controller REST API secret (>= 16 chars)."
+            },
+            "ruleset_proxy": {
+              "type": "string",
+              "default": "https://gh-proxy.com/",
+              "description": "[Optional | All client profiles] Mirror prefix prepended to GitHub rule-provider & UI URLs (must end with \"/\"). Auto-adds direct DNS/routing bypass. Set \"\" for direct GitHub."
+            },
+            "adblock": {
+              "type": "object",
+              "description": "[Optional | All client profiles] Inject RULE-SET,adblock,REJECT right after custom_direct.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": false },
+                "rule_url": {
+                  "type": "string",
+                  "description": "HTTP(S) URL of domain rule-set (.mrs / .yaml / .list). Required only when enabled=true."
+                }
+              }
+            },
+            "subscribes": {
+              "type": "object",
+              "description": "[Optional | All client profiles] External Clash/Mihomo subscriptions mounted as proxy-providers in Proxy group.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": false },
+                "urls": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "List of external subscription HTTP(S) URLs."
+                }
+              }
+            },
+            "headscale": {
+              "type": "object",
+              "description": "[Optional | All client profiles] Self-hosted Headscale bypass rules. Leave enabled=false for official Tailscale.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": false },
+                "host": {
+                  "type": "string",
+                  "description": "Headscale server hostname without scheme (e.g. \"hs.example.com\")."
+                },
+                "ips": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "Optional Headscale VPS IPs/CIDRs routed Direct for Embedded DERP/STUN (IPv6 auto-skipped on v4only)."
+                },
+                "magic_dns_domain": {
+                  "type": "string",
+                  "description": "Optional Headscale base_domain for MagicDNS (e.g. \"corp.internal\")."
+                }
+              }
+            }
+          }
+        },
+        "profiles": {
+          "type": "object",
+          "description": "Client scenario profiles (maps 1:1 to client/profiles.json). Set enabled=false to skip generating unused profiles.",
+          "additionalProperties": false,
+          "properties": {
+            "desktop": {
+              "type": "object",
+              "description": "[Profile: mihomo-clash*.yaml] Single-host desktop (dual-TUN).",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": true },
+                "stacks": { "$ref": "#/definitions/stacksList" }
+              }
+            },
+            "lan": {
+              "type": "object",
+              "description": "[Profile: mihomo-clash-lan*.yaml] LAN proxy sharing (dual-TUN, bridge-safe).",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": true },
+                "stacks": { "$ref": "#/definitions/stacksList" }
+              }
+            },
+            "router": {
+              "type": "object",
+              "description": "[Profile: mihomo-clash-router*.yaml] Linux transparent gateway (nftables auto-redirect).",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": true },
+                "stacks": { "$ref": "#/definitions/stacksList" }
+              }
+            },
+            "tailscale": {
+              "type": "object",
+              "description": "[Profile: mihomo-clash-tailscale*.yaml ONLY] Mobile / single-TUN device with native Tailscale outbound.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": true },
+                "stacks": { "$ref": "#/definitions/stacksList" },
+                "hostname": {
+                  "type": "string",
+                  "default": "mihomo",
+                  "description": "Device name shown in Tailscale/Headscale admin console."
+                },
+                "control_url": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Control server URL. Leave \"\" for official Tailscale; set \"https://<headscale.host>\" for Headscale."
+                },
+                "auth_key": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Optional pre-auth key (\"tskey-auth-...\"). Leave \"\" for interactive log login."
+                },
+                "dialer_proxy": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Optional proxy/group name for Tailscale control & DERP (e.g. \"Proxy\"). Leave \"\" for direct."
+                },
+                "ephemeral": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Register as ephemeral Tailscale node."
+                },
+                "accept_routes": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Accept advertised Tailnet subnet routes."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

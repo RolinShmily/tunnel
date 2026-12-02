@@ -1,0 +1,90 @@
+{
+  "stacks": {
+    "dual": {
+      "suffix": "",
+      "ipv6": true
+    },
+    "v4only": {
+      "suffix": "-v4only",
+      "ipv6": false
+    }
+  },
+  "profiles": {
+    "desktop": {
+      "filename": "mihomo-clash",
+      "description": "Single-host desktop (dual-TUN, compatible with standalone Tailscale)",
+      "network": {
+        "allow_lan": false,
+        "bind_address": "127.0.0.1",
+        "controller": "127.0.0.1:9091"
+      },
+      "tun": {
+        "strict_route": true,
+        "auto_redirect": null
+      },
+      "dns": {
+        "listen": null,
+        "fake_ip_ttl": 1
+      },
+      "tailscale_mode": "external",
+      "proxy_providers_placeholder": false
+    },
+    "lan": {
+      "filename": "mihomo-clash-lan",
+      "description": "LAN proxy sharing (dual-TUN, bridge-safe)",
+      "network": {
+        "allow_lan": true,
+        "bind_address": "*",
+        "controller": "0.0.0.0:9091"
+      },
+      "tun": {
+        "strict_route": false,
+        "auto_redirect": false
+      },
+      "dns": {
+        "listen": null,
+        "fake_ip_ttl": 1
+      },
+      "tailscale_mode": "external",
+      "proxy_providers_placeholder": true
+    },
+    "router": {
+      "filename": "mihomo-clash-router",
+      "description": "Linux transparent gateway (nftables auto-redirect)",
+      "network": {
+        "allow_lan": true,
+        "bind_address": "*",
+        "controller": "0.0.0.0:9091"
+      },
+      "tun": {
+        "strict_route": true,
+        "auto_redirect": true
+      },
+      "dns": {
+        "listen": "0.0.0.0:1053",
+        "fake_ip_ttl": 10
+      },
+      "tailscale_mode": "external",
+      "proxy_providers_placeholder": true
+    },
+    "tailscale": {
+      "filename": "mihomo-clash-tailscale",
+      "description": "Mobile / single-TUN device (built-in native Tailscale outbound)",
+      "network": {
+        "allow_lan": false,
+        "bind_address": "127.0.0.1",
+        "controller": "127.0.0.1:9091"
+      },
+      "tun": {
+        "strict_route": true,
+        "auto_redirect": null
+      },
+      "dns": {
+        "listen": null,
+        "fake_ip_ttl": 1
+      },
+      "tailscale_mode": "native",
+      "proxy_providers_placeholder": false
+    }
+  }
+}

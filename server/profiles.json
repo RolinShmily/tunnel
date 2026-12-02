@@ -1,0 +1,30 @@
+{
+  "stacks": {
+    "dual": {
+      "suffix": "",
+      "listen": "::",
+      "reject_ipv6": false
+    },
+    "v4only": {
+      "suffix": "-v4only",
+      "listen": "0.0.0.0",
+      "reject_ipv6": true
+    }
+  },
+  "profiles": {
+    "direct": {
+      "filename": "sing-box",
+      "description": "Standalone server (direct outbound)"
+    },
+    "forward": {
+      "filename": "sing-box-forward",
+      "landing_filename": "sing-box-forward-landing",
+      "description": "Transparent L4 port forwarder + landing pair (no double encryption)"
+    },
+    "relay": {
+      "filename": "sing-box-relay",
+      "landing_filename": "sing-box-relay-landing",
+      "description": "Protocol-level relay + landing pair (server-side split routing)"
+    }
+  }
+}

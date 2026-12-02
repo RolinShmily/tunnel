@@ -1,0 +1,145 @@
+{
+  "$schema": "./config.schema.json",
+  "server": {
+    "stacks": ["dual", "v4only"],
+    "common": {
+      "host": "<vps-host>",
+      "inbounds": [
+        {
+          "name": "Reality",
+          "type": "vless-reality",
+          "enabled": true,
+          "port": 443,
+          "uuid": "<uuid>",
+          "reality": {
+            "sni": "<reality-sni>",
+            "public_key": "<reality-public-key>",
+            "private_key": "<reality-private-key>",
+            "short_id": "<reality-short-id>",
+            "handshake_host": "<reality-handshake-host>",
+            "handshake_port": 443
+          }
+        },
+        {
+          "name": "AnyTLS",
+          "type": "anytls",
+          "enabled": false,
+          "port": 4430,
+          "password": "<anytls-password>",
+          "tls": {
+            "sni": "<anytls-sni>",
+            "cert_path": "<anytls-cert-path>",
+            "key_path": "<anytls-key-path>"
+          }
+        },
+        {
+          "name": "Hysteria2",
+          "type": "hysteria2",
+          "enabled": true,
+          "port": 27015,
+          "password": "<hy2-password>",
+          "tls": {
+            "sni": "<hy2-sni>",
+            "cert_path": "<cert-path>",
+            "key_path": "<key-path>"
+          }
+        },
+        {
+          "name": "CF-CDN",
+          "type": "vless-ws",
+          "enabled": true,
+          "port": 8443,
+          "uuid": "<ws-uuid>",
+          "tls": {
+            "sni": "<ws-sni>",
+            "cert_path": "<ws-cert-path>",
+            "key_path": "<ws-key-path>"
+          },
+          "ws": {
+            "path": "<ws-path>",
+            "max_early_data": 2048,
+            "early_data_header": "Sec-WebSocket-Protocol"
+          },
+          "client": {
+            "host": "<cf-domain>",
+            "auto": true
+          }
+        }
+      ]
+    },
+    "profiles": {
+      "direct": {
+        "enabled": true
+      },
+      "forward": {
+        "enabled": false,
+        "landing_host": "<landing-vps-host>",
+        "landing_stacks": ["dual"]
+      },
+      "relay": {
+        "enabled": false,
+        "route": {
+          "default": "direct",
+          "landing_rule_sets": ["ai"],
+          "landing_domains": []
+        },
+        "landing": {
+          "host": "<landing-vps-host>",
+          "stacks": ["dual"],
+          "inbound": {
+            "name": "Landing",
+            "type": "anytls",
+            "port": 443,
+            "password": "<landing-password>",
+            "tls": {
+              "sni": "<landing-sni>",
+              "cert_path": "<landing-cert-path>",
+              "key_path": "<landing-key-path>"
+            }
+          }
+        }
+      }
+    }
+  },
+  "client": {
+    "stacks": ["dual", "v4only"],
+    "common": {
+      "api_secret": "<api-secret>",
+      "ruleset_proxy": "https://gh-proxy.com/",
+      "adblock": {
+        "enabled": false,
+        "rule_url": "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Clash.mrs"
+      },
+      "subscribes": {
+        "enabled": false,
+        "urls": []
+      },
+      "headscale": {
+        "enabled": false,
+        "host": "",
+        "ips": [],
+        "magic_dns_domain": ""
+      }
+    },
+    "profiles": {
+      "desktop": {
+        "enabled": true
+      },
+      "lan": {
+        "enabled": true
+      },
+      "router": {
+        "enabled": true
+      },
+      "tailscale": {
+        "enabled": true,
+        "hostname": "mihomo",
+        "control_url": "",
+        "auth_key": "",
+        "dialer_proxy": "",
+        "ephemeral": false,
+        "accept_routes": true
+      }
+    }
+  }
+}

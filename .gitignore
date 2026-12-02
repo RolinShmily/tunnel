@@ -1,6 +1,7 @@
 dist/
 html/
 config.json
+config.jsonc
 *.local.json
 *.local.yaml
 proxy_providers/
