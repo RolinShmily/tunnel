@@ -1,0 +1,41 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "inbounds": [
+    {
+      "tag": "anytls-in",
+      "type": "anytls",
+      "listen": "0.0.0.0",
+      "listen_port": 443,
+      "users": [
+        {
+          "password": "<landing-password>"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "server_name": "<landing-sni>",
+        "certificate_path": "<landing-cert-path>",
+        "key_path": "<landing-key-path>"
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "direct",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "ip_version": 6,
+        "action": "reject",
+        "no_drop": true
+      }
+    ],
+    "final": "direct"
+  }
+}

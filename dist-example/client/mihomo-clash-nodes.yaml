@@ -1,0 +1,55 @@
+proxies:
+  - name: Reality
+    type: vless
+    server: <vps-host>
+    port: 443
+    uuid: <uuid>
+    udp: true
+    tls: true
+    network: tcp
+    flow: xtls-rprx-vision
+    servername: <reality-sni>
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: <reality-public-key>
+      short-id: '<reality-short-id>'
+    smux:
+      enabled: false
+
+  - name: AnyTLS
+    type: anytls
+    server: <vps-host>
+    port: 4430
+    password: '<anytls-password>'
+    client-fingerprint: chrome
+    udp: true
+    sni: <anytls-sni>
+    skip-cert-verify: false
+    idle-session-check-interval: 30
+    idle-session-timeout: 30
+    min-idle-session: 0
+
+  - name: Hysteria2
+    type: hysteria2
+    server: <vps-host>
+    port: 27015
+    password: '<hy2-password>'
+    sni: <hy2-sni>
+    skip-cert-verify: false
+
+  - name: CF-CDN
+    type: vless
+    server: <cf-domain>
+    port: 8443
+    uuid: <ws-uuid>
+    udp: true
+    tls: true
+    network: ws
+    servername: <ws-sni>
+    client-fingerprint: chrome
+    ws-opts:
+      path: <ws-path>
+      headers:
+        Host: <ws-sni>
+      max-early-data: 2048
+      early-data-header-name: Sec-WebSocket-Protocol

@@ -1,0 +1,56 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "tag": "local-dns",
+        "type": "local"
+      }
+    ]
+  },
+  "inbounds": [
+    {
+      "tag": "fwd-reality-in",
+      "type": "direct",
+      "listen": "0.0.0.0",
+      "listen_port": 443,
+      "network": "tcp",
+      "override_address": "<landing-vps-host>",
+      "override_port": 443
+    },
+    {
+      "tag": "fwd-anytls-in",
+      "type": "direct",
+      "listen": "0.0.0.0",
+      "listen_port": 4430,
+      "network": "tcp",
+      "override_address": "<landing-vps-host>",
+      "override_port": 4430
+    },
+    {
+      "tag": "fwd-hysteria2-in",
+      "type": "direct",
+      "listen": "0.0.0.0",
+      "listen_port": 27015,
+      "network": "udp",
+      "override_address": "<landing-vps-host>",
+      "override_port": 27015
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "direct",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "default_domain_resolver": {
+      "server": "local-dns",
+      "strategy": "ipv4_only"
+    },
+    "final": "direct"
+  }
+}

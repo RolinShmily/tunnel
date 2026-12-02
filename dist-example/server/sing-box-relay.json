@@ -1,0 +1,152 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "tag": "local-dns",
+        "type": "local"
+      }
+    ]
+  },
+  "inbounds": [
+    {
+      "tag": "vless-vision-reality-in",
+      "type": "vless",
+      "listen": "::",
+      "listen_port": 443,
+      "users": [
+        {
+          "uuid": "<uuid>",
+          "flow": "xtls-rprx-vision"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "server_name": "<reality-sni>",
+        "reality": {
+          "enabled": true,
+          "handshake": {
+            "server": "<reality-handshake-host>",
+            "server_port": 443
+          },
+          "private_key": "<reality-private-key>",
+          "short_id": [
+            "<reality-short-id>"
+          ]
+        }
+      }
+    },
+    {
+      "tag": "anytls-in",
+      "type": "anytls",
+      "listen": "::",
+      "listen_port": 4430,
+      "users": [
+        {
+          "password": "<anytls-password>"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "server_name": "<anytls-sni>",
+        "certificate_path": "<anytls-cert-path>",
+        "key_path": "<anytls-key-path>"
+      }
+    },
+    {
+      "tag": "hysteria-in",
+      "type": "hysteria2",
+      "listen": "::",
+      "listen_port": 27015,
+      "users": [
+        {
+          "password": "<hy2-password>"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "server_name": "<hy2-sni>",
+        "certificate_path": "<cert-path>",
+        "key_path": "<key-path>"
+      }
+    },
+    {
+      "tag": "vless-ws-in",
+      "type": "vless",
+      "listen": "::",
+      "listen_port": 8443,
+      "users": [
+        {
+          "uuid": "<ws-uuid>"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "server_name": "<ws-sni>",
+        "certificate_path": "<ws-cert-path>",
+        "key_path": "<ws-key-path>"
+      },
+      "transport": {
+        "type": "ws",
+        "path": "<ws-path>",
+        "headers": {
+          "Host": "<ws-sni>"
+        },
+        "max_early_data": 2048,
+        "early_data_header_name": "Sec-WebSocket-Protocol"
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "landing-out",
+      "type": "anytls",
+      "server": "<landing-vps-host>",
+      "server_port": 443,
+      "password": "<landing-password>",
+      "idle_session_check_interval": "30s",
+      "idle_session_timeout": "30s",
+      "min_idle_session": 0,
+      "tls": {
+        "enabled": true,
+        "server_name": "<landing-sni>",
+        "insecure": false,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      }
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "default_domain_resolver": {
+      "server": "local-dns"
+    },
+    "rule_set": [
+      {
+        "type": "remote",
+        "tag": "geosite-ai",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ai-!cn.srs",
+        "download_detour": "direct",
+        "update_interval": "1d"
+      }
+    ],
+    "rules": [
+      {
+        "rule_set": [
+          "geosite-ai"
+        ],
+        "outbound": "landing-out"
+      }
+    ],
+    "final": "direct"
+  }
+}
