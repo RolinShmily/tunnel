@@ -1,25 +1,35 @@
 # client/
 
-客户端配置模板目录，均包含 `<placeholder>` 占位符，需经 `scripts/config-batch.py` 渲染至 `dist/client/` 后使用。
+客户端配置基座与场景 Profile 定义目录，由根目录 `config.py` 编译至 `dist/client/` 后使用（配置项填写与 Profile 开关见 [docs/config.md](config.md)）。
 
-## 文件一览
+## 源文件结构
 
-| 文件 | 适用场景 | 关键特性 |
-| --- | --- | --- |
-| `mihomo-clash.yaml` | 桌面单机（双栈） | `allow-lan: false`，双 TUN 模式（兼容独立 Tailscale 客户端） |
-| `mihomo-clash-v4only.yaml` | 桌面单机（纯 IPv4） | 同上，关闭 IPv6 并拦截公网 IPv6 回退 IPv4 |
-| `mihomo-clash-lan.yaml` | 局域网共享代理（双栈） | `allow-lan: true`、`auto-redirect: false`、`strict-route: false`，避免劫持桥接流量，预留 `proxy-providers` 模板位 |
-| `mihomo-clash-lan-v4only.yaml` | 局域网共享代理（纯 IPv4） | 同上，纯 IPv4 变体 |
-| `mihomo-clash-router.yaml` | Linux 软路由 / 透明网关（双栈） | `auto-redirect: true`（nftables）、`dns.listen: 0.0.0.0:1053`、`fake-ip-ttl: 10` |
-| `mihomo-clash-router-v4only.yaml` | Linux 软路由 / 透明网关（纯 IPv4） | 同上，纯 IPv4 变体 |
-| `mihomo-clash-tailscale.yaml` | 手机 / 轻客户端（单 TUN 双栈） | 内置 `type: tailscale` 原生出站，不排除 Tailscale 网段，将 `100.64.0.0/10`、`fd7a:115c:a1e0::/48`、`+.ts.net` 直送 `Tailscale` 节点 |
-| `mihomo-clash-tailscale-v4only.yaml` | 手机 / 轻客户端（单 TUN 纯 IPv4） | 同上，纯 IPv4 变体 |
-| `v2ray-nodes.txt` | 通用节点导入 | 输出 VLESS-Reality、Hysteria2、VLESS-WS 三条标准 URI，供 v2rayN 等客户端使用 |
+| 文件 | 职责 |
+| --- | --- |
+| `mihomo-base.yaml` | 公共单一真相源：统一维护 `sniffer`、`dns`、策略组骨架、`rules` 与全部 `rule-providers`，节点与场景差异通过显式 `# @slot:*` 插槽注入 |
+| `profiles.json` | 声明式客户端场景矩阵：定义 4 种运行形态（`desktop` / `lan` / `router` / `tailscale`）× 2 种网络栈（`dual` / `v4only`）的差异参数 |
+
+## 渲染产物一览（`dist/client/`）
+
+| 产物文件 | Profile ID | 适用场景 | 关键特性 |
+| --- | --- | --- | --- |
+| `mihomo-clash.yaml` | `desktop` | 桌面单机（双栈） | `allow-lan: false`，双 TUN 模式（兼容独立 Tailscale 客户端） |
+| `mihomo-clash-v4only.yaml` | `desktop-v4only` | 桌面单机（纯 IPv4） | 同上，关闭 IPv6 并拦截公网 IPv6 回退 IPv4 |
+| `mihomo-clash-lan.yaml` | `lan` | 局域网共享代理（双栈） | `allow-lan: true`、`auto-redirect: false`、`strict-route: false`，避免劫持桥接流量，预留 `proxy-providers` 模板位 |
+| `mihomo-clash-lan-v4only.yaml` | `lan-v4only` | 局域网共享代理（纯 IPv4） | 同上，纯 IPv4 变体 |
+| `mihomo-clash-router.yaml` | `router` | Linux 软路由 / 透明网关（双栈） | `auto-redirect: true`（nftables）、`dns.listen: 0.0.0.0:1053`、`fake-ip-ttl: 10` |
+| `mihomo-clash-router-v4only.yaml` | `router-v4only` | Linux 软路由 / 透明网关（纯 IPv4） | 同上，纯 IPv4 变体 |
+| `mihomo-clash-tailscale.yaml` | `tailscale` | 手机 / 轻客户端（单 TUN 双栈） | 内置 `type: tailscale` 原生出站，不排除 Tailscale 网段，将 `100.64.0.0/10`、`fd7a:115c:a1e0::/48`、`+.ts.net` 直送 `Tailscale` 节点 |
+| `mihomo-clash-tailscale-v4only.yaml` | `tailscale-v4only` | 手机 / 轻客户端（单 TUN 纯 IPv4） | 同上，纯 IPv4 变体 |
+| `mihomo-clash-nodes.yaml` | `nodes` | 独立节点池 | 仅包含已启用的远端代理节点（不含 `Direct`/`Tailscale`），供支持 `proxy-providers` 的环境单独引用 |
+| `v2ray-nodes.txt` | `v2ray-nodes` | 通用节点导入 | 按 `config.json` 中已启用协议动态输出标准分享 URI（`vless://`、`anytls://`、`hysteria2://`），供 v2rayN 等客户端使用 |
+| `uri` | （自动生成） | 产物索引清单 | 无扩展名文本文件，每行一个除 `uri` 本身外的已渲染客户端文件名 |
 
 ## 通用约定
 
+- **核心版本要求**：节点列表由配置动态注入（不再写死固定协议）；启用 `anytls` 时，客户端 Mihomo 核心需 `>= v1.19.3`。
 - **代理组**：精简为 `Proxy`（手动选择）+ `Auto`（`fallback` 严格优先级回退）+ `Direct`，不拆分多服务分组。
-  - **`Auto`** 为 `fallback`，按**固定顺序** `Reality` → `Hysteria2` → `CF-CDN` → `Direct` 取第一个健康检查通过的节点，**不做延迟比较**。`Reality` 只要能通就一定选它，`Hysteria2` / `CF-CDN` 仅在上游节点确实不可用时才接管，`Direct` 置于末位保证只要还有节点可用，代理流量就不会脱离隧道。
+  - **`Auto`** 为 `fallback`，按配置的启用节点顺序依次探测，末位固定为 `Direct`，取第一个健康检查通过的节点，**不做延迟比较**。首选节点只要能通就一定选它，后续节点仅在上游确实不可用时才接管，`Direct` 置于末位保证只要还有节点可用，代理流量就不会脱离隧道（手动专属节点可排除在 `Auto` 外，见 [docs/config.md](config.md)）。
   - `fallback` 语义本身已是「固定优先级 + 不可用才降级」，**无需 `url-test`**：`url-test` 按延迟排序，会让快但非首选的节点抢占（且 `Direct` 无加密无绕路，结构性永远最快，纳入后必然抢占代理流量）。
   - `max-failed-times: 3` 的语义是**「连续 3 次实际拨号失败后强制触发一次健康检查」**（而非「累计失败 3 次才降级」）——它让节点在两次 `interval` 之间死掉时也能被快速降级，避免黑洞节点持续接收流量；`timeout: 5000` 容忍瞬时高延迟。
   - `Auto` 未启用 `lazy`，避免无流量时跳过健康检查导致 `Direct` 处于过期状态；末位的 `Direct` 必须保持被探测，才能在需要时立即接管。
@@ -41,5 +51,5 @@
 - **DNS 与分流**：FakeIP 模式 + `prefer-h3: false`（DoH 走 TCP；`prefer-h3: true` 会让 DoH3 依赖 UDP，代理抖动时出现 `[UDP] dial Proxy mihomo --> 8.8.8.8:443 i/o timeout` 导致全屋 DNS 超时），按 `nameserver-policy` 分流国内/海外解析；非 CN 域名拦截 `UDP 443`（QUIC 回退 HTTP/2，`REJECT` 返回 RST 使客户端立即回落而非等待超时）；全量采用 `.mrs` 二进制 `rule-providers`。
 - **双 TUN 与单 TUN 边界**：
   - 官方 Tailscale 统一区分「内网数据面/P2P UDP 直连」与「官方控制面/官网/DERP TCP 代理」：`tailscale.com` / `tailscale.io` 通过代理 DNS（`8.8.8.8#Proxy`）解析真实 IP 并排除 FakeIP，TCP 连接经 `custom_proxy` 走 `Proxy`，而 `tailscaled` UDP 与 `41641` P2P / STUN 由 `RULE-SET,tailscale,Direct` 优先直连。
-  - 前 6 份双 TUN 模板在 `tun.route-exclude-address` 排除 Tailnet 网段，并将 `+.ts.net` 在 `dns.nameserver-policy` 指向本地 MagicDNS（`100.100.100.100`），适配系统独立 Tailscale 客户端。
-  - 后 2 份 `*-tailscale*.yaml` 用于单 VPN 槽位设备（如手机），由 Mihomo `type: tailscale` 直接承接 Tailnet 流量与 `ts://Tailscale` 解析，并支持通过 `TailscaleDialerProxy` 可选注入 `dialer-proxy` 让官方控制面/DERP 经代理建立连接。
+  - `desktop` / `lan` / `router` 双 TUN Profile 在 `tun.route-exclude-address` 排除 Tailnet 网段，并将 `+.ts.net` 在 `dns.nameserver-policy` 指向本地 MagicDNS（`100.100.100.100`），适配系统独立 Tailscale 客户端。
+  - `tailscale` 单 TUN Profile 用于单 VPN 槽位设备（如手机），由 Mihomo `type: tailscale` 直接承接 Tailnet 流量与 `ts://Tailscale` 解析，并支持注入 `dialer-proxy` 让官方控制面/DERP 经代理建立连接（字段配置见 [docs/config.md](config.md)）。

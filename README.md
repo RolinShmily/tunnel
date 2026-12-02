@@ -1,25 +1,41 @@
 # tunnel
 
-Personal network configuration templates, custom rules, and helper scripts.
+Personal network configuration templates, custom rules, and helper scripts (Python 3.10+ stdlib only, zero third-party dependencies).
+
+## Quick Start
+
+```bash
+cp config.example.json config.json   # fill server & client settings (supports // comments & config.schema.json)
+python config.py --preview           # dry-run output list (see --guide / --list)
+python config.py                     # compile into dist/client/ and dist/server/
+```
+
+## Docs
+
+- [docs/config.md](docs/config.md) — `config.py`, `config.example.json`, `config.schema.json`, `dist-example/`, and `scripts/node_gen/`
+- [docs/client.md](docs/client.md) — `client/` Mihomo base template, profiles, routing, and Tailscale modes
+- [docs/server.md](docs/server.md) — `server/` sing-box base template, topology/stack profiles, and supported inbound protocols
+- [docs/rules.md](docs/rules.md) — `rules/` custom Mihomo classical rule-sets
+- [docs/scripts.md](docs/scripts.md) — `scripts/vps_bench/` VPS benchmarking and diagnostic menu
 
 ## Credits
 
 ### Core & Dashboard
 
 - [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) — Client proxy core powering TUN, FakeIP DNS, and rule-based routing.
-- [SagerNet/sing-box](https://github.com/SagerNet/sing-box) — Server-side proxy core for VLESS-Reality, Hysteria2, and VLESS-WS inbounds.
+- [SagerNet/sing-box](https://github.com/SagerNet/sing-box) — Server-side proxy core for VLESS-Reality, AnyTLS, Hysteria2, and VLESS-WS inbounds.
 - [MetaCubeX/metacubexd](https://github.com/MetaCubeX/metacubexd) — Web dashboard UI for managing Mihomo.
 
 ### Rules & Configuration References
 
-- [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — Binary `.mrs` GeoSite and GeoIP rule-providers used in client templates.
+- [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — Binary `.mrs` (client) and `.srs` (server relay) GeoSite and GeoIP rule-sets.
 - [qichiyuhub/rule](https://github.com/qichiyuhub/rule) — `fakeipfilter-cn` and `fakeipfilter-!cn` domain lists for FakeIP bypass.
 - [TG-Twilight/AWAvenue-Ads-Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) — Lightweight `.mrs` ad-blocking rule set used by the optional AdBlock overlay.
 - [powerfullz/override-rules](https://github.com/powerfullz/override-rules) — Mihomo override reference inspiring native Tailscale outbound templates, Steam/Google Play CN direct fixes, sniffer tweaks, and DNS HTTP/3 preference.
 
 ### VPS Benchmarking & Diagnostic Scripts
 
-- [MeowVPS](https://meowvps.com/blog/script/) — Reference taxonomy of common VPS benchmarking scripts, external sites, and diagnostic practices organized in `scripts/vps-bench/`.
+- [MeowVPS](https://meowvps.com/blog/script/) — Reference taxonomy of common VPS benchmarking scripts, external sites, and diagnostic practices organized in `scripts/vps_bench/`.
 - [LloydAsp/NodeQuality](https://github.com/LloydAsp/NodeQuality) — All-in-one VPS benchmark launcher integrating the `xykt` test suite:
   - [xykt/HardwareQuality](https://github.com/xykt/HardwareQuality) — CPU (`Sysbench`, Geekbench 5), memory, and `fio` disk I/O benchmark module.
   - [xykt/IPQuality](https://github.com/xykt/IPQuality) — IPv4/IPv6 geolocation, IP type, risk scoring, and basic unlock module.

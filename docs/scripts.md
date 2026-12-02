@@ -1,45 +1,8 @@
 # scripts/
 
-本地配置渲染脚本与 VPS 体检菜单板，均基于 Python 标准库，无第三方运行时依赖。
+独立辅助脚本与工具包目录，均基于 Python 标准库（Python 3.10+），无第三方运行时依赖（配置编译包 `scripts/node_gen/` 归口见 [docs/config.md](config.md)）。
 
-## 配置文件
-
-将仓库根目录 [config.json.example](../config.json.example) 复制为 `config.json`（已被 `.gitignore` 忽略），按功能分为 5 个分区：
-
-| 分区 | 内容 |
-| --- | --- |
-| `"reality"` | VLESS-Reality 节点地址、端口、UUID、SNI、公私钥、ShortId 与回落握手目标 |
-| `"hysteria2"` | Hysteria2 端口、SNI、密码及服务端证书/私钥路径 |
-| `"ws"` | VLESS-WS（CDN）优选域名、端口、SNI、UUID、路径、证书及 Early Data 参数 |
-| `"client"` | Mihomo API 密钥、GitHub 规则镜像前缀（`RuleSetProxy`）、可选去广告（`EnableAdBlock`）与外部订阅（`EnableExternalSubscribes`） |
-| `"tailscale"` | Headscale 域名与 MagicDNS 规则，以及单 TUN 模板的 Tailscale 原生出站参数 |
-
-## `scripts/config-batch.py`
-
-读取根目录 `config.json`，单次完成占位符替换与客户端可选叠加层注入，默认原子写入 `dist/`（不修改受控模板）。
-
-### 核心行为
-
-- **产物清单**：渲染包含客户端文件且非 `--in-place` 时，自动生成 `dist/client/url`（无扩展名，每行一个已渲染的客户端文件名）。
-- **Tailscale 出站字段**：`TailscaleControlUrl` / `TailscaleAuthKey` / `TailscaleDialerProxy` / `TailscaleHostname` 等仅作用于 `client/mihomo-clash-tailscale*.yaml`；`TailscaleControlUrl`、`TailscaleAuthKey` 或 `TailscaleDialerProxy` 留空 `""` 时自动删除对应字段（分别回退官方 Tailscale 控制面 / 日志交互登录 / 直连控制面与 DERP）；国内直连官方控制面受限时可将 `TailscaleDialerProxy` 设为 `"Proxy"`（或具体节点/策略组名）。
-- **客户端可选叠加层（幂等）**：
-  - **Headscale**（`HeadscaleServer`、`HeadscaleServerIps`、`HeadscaleMagicDnsDomain`）：注入控制面 DNS/FakeIP 绕过与直连规则；`HeadscaleServerIps` 支持单 IP 或 CIDR（自动归一化为 `/32` 或 `/128`），在 `rules` 顶部追加 `IP-CIDR`/`IP-CIDR6,...,Direct,no-resolve` 以覆盖 Embedded DERP 纯 IP STUN 与自定义端口（`-v4only` 模板自动跳过 IPv6 条目）；MagicDNS 根据目标模板是否含 `type: tailscale` 自动指向 `100.100.100.100`（`Direct`）或 `ts://Tailscale`（`Tailscale`）。
-  - **AdBlock**（`EnableAdBlock`、`AdBlockRuleUrl`）：在 `custom_direct` 后插入 `RULE-SET,adblock,REJECT` 及对应 `rule-provider`，不新增策略组。
-  - **外部订阅**（`EnableExternalSubscribes`、`ExternalSubscribes`）：注入 `proxy-providers` 并挂载到 `Proxy` 组的 `use:`。
-  - **镜像前缀**（`RuleSetProxy`）：仅对 `external-ui-url` 与 `rule-providers` 中的 GitHub URL 拼接镜像前缀（非 GitHub 源保持原样），留空 `""` 则全部直连。
-
-### 常用命令
-
-```bash
-python scripts/config-batch.py --preview                 # 预览输出清单（不写入）
-python scripts/config-batch.py                           # 全量渲染至 dist/
-python scripts/config-batch.py --only client             # 仅渲染客户端
-python scripts/config-batch.py --only server             # 仅渲染服务端
-python scripts/config-batch.py -t client/mihomo-clash.yaml -o ./out
-python scripts/config-batch.py -c /path/to/config.json   # 指定配置文件
-```
-
-## `scripts/vps-bench/`
+## `scripts/vps_bench/`
 
 VPS 模版化测试流与单项第三方脚本统一启动菜单，纯 Python 标准库（Python 3.10+），无第三方依赖。
 
@@ -47,12 +10,12 @@ VPS 模版化测试流与单项第三方脚本统一启动菜单，纯 Python �
 
 | 文件 | 职责 |
 | --- | --- |
-| `scripts/vps-bench/main.py` | CLI 与交互菜单入口（也可通过 `PYTHONPATH=scripts/vps-bench python3 -m vps_bench` 启动） |
-| `vps_bench/catalog.py` | 声明式注册表：全部上游脚本命令、外部站点 URL 模板、5 套模版化测试流与 5 个单项分类 |
-| `vps_bench/probe.py` | 目标解析（`local` / `ssh` / `ip`）、`ssh -G` 别名主机/端口/用户解析、DNS/公网 IP 探测、本机/SSH 前置检查与只读系统/BBR 快查命令生成 |
-| `vps_bench/runner.py` | 本机 / `ssh -t` 交互透传执行、远端前置守卫拼装、外部链接渲染、`NextTrace` / `SpeedTest` / `iPerf3` 命令构造与 SSH 双端联动 |
-| `vps_bench/report.py` | Markdown 测评记录导出（默认写入被 `.gitignore` 忽略的 `dist/bench-reports/`） |
-| `vps_bench/ui.py` | 终端交互菜单、向导交互与非交互 CLI 子命令调度 |
+| `scripts/vps_bench/__main__.py` | CLI 与交互菜单入口（支持 `python3 scripts/vps_bench` 或 `PYTHONPATH=scripts python3 -m vps_bench` 启动） |
+| `scripts/vps_bench/catalog.py` | 声明式注册表：全部上游脚本命令、外部站点 URL 模板、5 套模版化测试流与 5 个单项分类 |
+| `scripts/vps_bench/probe.py` | 目标解析（`local` / `ssh` / `ip`）、`ssh -G` 别名主机/端口/用户解析、DNS/公网 IP 探测、本机/SSH 前置检查与只读系统/BBR 快查命令生成 |
+| `scripts/vps_bench/runner.py` | 本机 / `ssh -t` 交互透传执行、远端前置守卫拼装、外部链接渲染、`NextTrace` / `SpeedTest` / `iPerf3` 命令构造与 SSH 双端联动 |
+| `scripts/vps_bench/report.py` | Markdown 测评记录导出（默认写入被 `.gitignore` 忽略的 `dist/bench-reports/`） |
+| `scripts/vps_bench/ui.py` | 终端交互菜单、向导交互与非交互 CLI 子命令调度 |
 
 ### 运行模式（`-t` / `--target`）
 
@@ -133,15 +96,15 @@ VPS 模版化测试流与单项第三方脚本统一启动菜单，纯 Python �
 ### 常用命令
 
 ```bash
-python3 scripts/vps-bench/main.py                                           # 打开交互菜单（默认 local）
-python3 scripts/vps-bench/main.py -t ssh:root@1.2.3.4                       # 本机菜单遥控远端 VPS
-python3 scripts/vps-bench/main.py -t ssh:my-alias -p 8443 --label JP-Node   # 使用 SSH 别名、自定义 TCPing 端口与备注
-python3 scripts/vps-bench/main.py -t ip:1.2.3.4                             # 仅目标 IP 外部查询模式
-python3 scripts/vps-bench/main.py --list                                    # 列出全部测试流与单项分类
-python3 scripts/vps-bench/main.py -t ssh:root@1.2.3.4 --workflow standard   # 按指定模版化测试流执行
-python3 scripts/vps-bench/main.py -t ssh:root@1.2.3.4 --workflow route-speed --dry-run
-python3 scripts/vps-bench/main.py --show nodequality                        # 查看工具范围与原始上游命令
-python3 scripts/vps-bench/main.py --links 1.2.3.4 -p 443                    # 输出全部外部查询直达链接
-python3 scripts/vps-bench/main.py -t ssh:root@1.2.3.4 --run nodequality --dry-run
-python3 scripts/vps-bench/main.py --run sys-check                           # 本机执行只读系统与 BBR 状态快查
+python3 scripts/vps_bench                                           # 打开交互菜单（默认 local）
+python3 scripts/vps_bench -t ssh:root@1.2.3.4                       # 本机菜单遥控远端 VPS
+python3 scripts/vps_bench -t ssh:my-alias -p 8443 --label JP-Node   # 使用 SSH 别名、自定义 TCPing 端口与备注
+python3 scripts/vps_bench -t ip:1.2.3.4                             # 仅目标 IP 外部查询模式
+python3 scripts/vps_bench --list                                    # 列出全部测试流与单项分类
+python3 scripts/vps_bench -t ssh:root@1.2.3.4 --workflow standard   # 按指定模版化测试流执行
+python3 scripts/vps_bench -t ssh:root@1.2.3.4 --workflow route-speed --dry-run
+python3 scripts/vps_bench --show nodequality                        # 查看工具范围与原始上游命令
+python3 scripts/vps_bench --links 1.2.3.4 -p 443                    # 输出全部外部查询直达链接
+python3 scripts/vps_bench -t ssh:root@1.2.3.4 --run nodequality --dry-run
+python3 scripts/vps_bench --run sys-check                           # 本机执行只读系统与 BBR 状态快查
 ```
