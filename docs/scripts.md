@@ -108,3 +108,42 @@ python3 scripts/vps_bench --links 1.2.3.4 -p 443                    # 输出全�
 python3 scripts/vps_bench -t ssh:root@1.2.3.4 --run nodequality --dry-run
 python3 scripts/vps_bench --run sys-check                           # 本机执行只读系统与 BBR 状态快查
 ```
+
+---
+
+## `scripts/reality_sni/`
+
+VLESS-Reality 伪装 SNI（`reality.sni` / `reality.handshake_host`）自动发现与严格审计工具，纯 Python 标准库（Python 3.8+），零第三方依赖，无需在目标 VPS 上预装 `openssl`/`dig`/`curl` 或克隆本仓库。
+
+### 目录与模块
+
+| 文件 | 职责 |
+| --- | --- |
+| `scripts/reality_sni/__main__.py` | CLI 入口（支持 `python3 scripts/reality_sni` 或 `PYTHONPATH=scripts python3 -m reality_sni`） |
+| `scripts/reality_sni/catalog.py` | 内置 30 国/地区近百个已实测无 CDN 高校/机构镜像目录（离线兜底）、CDN/学术机构分类特征库，以及 Arch Linux / Gentoo / Debian / CRAN 四源并发实时镜像索引拉取 |
+| `scripts/reality_sni/probe.py` | 纯 Python RFC 1035 UDP DNS（`A`/`CNAME`/`TXT` + Team Cymru ASN 查询）、RFC 8446 原始 TLS 1.3 `X25519` ClientHello 与 HRR 检测、`ssl` CA/ALPN 验证、HTTP/1.1 `HEAD` 响应头 CDN 探测与带前向 DNS 反伪装校验的 `/24` 同段扫描 |
+| `scripts/reality_sni/scoring.py` | 严格准入门禁（TLS 1.3、X25519 无 HRR、ALPN `h2`、有效 CA 证书、零 CDN、HTTP `< 400`）、四级信誉分层（`academic` / `institutional` / `subnet` / `community`）、综合打分与同 IP 去重 |
+| `scripts/reality_sni/cli.py` | 本机直跑、`--ssh <dest>` 无落地内存打包远端执行、`--verify-local` 本地连通性复核、JSON 导出与 `config.json` `reality` 片段输出 |
+
+### 审计准入门禁与选型策略
+
+- **硬性门禁（任一不满足即拒绝）**：
+  1. 严格协商 **TLS 1.3**（`0x0304`）；
+  2. 原生接受 **X25519** 密钥共享且不触发 **HelloRetryRequest (HRR)**；
+  3. 协商 **ALPN `h2`**（排除仅 `http/1.1` 的老旧镜像站）；
+  4. 通过系统 CA 链与主机名 SAN 校验，且证书剩余有效期 >= 15 天；
+  5. **零 CDN 特征**：综合检测 DNS 多跳 CNAME 链、Team Cymru ASN/Org 与 HTTP 响应头（`cf-ray`、`x-amz-cf-id`、`x-fastly-request-id`、`x-akamai-*`、`x-served-by`、`server`、`via` 等），过滤 Cloudflare / Fastly / Akamai / CloudFront / DataCamp 等 CDN 托管域名；
+  6. HTTP 根路径状态码 `< 400`（`200` 优先，跨域名重定向扣分）。
+- **同 `/24` 网段扫描反伪装校验**：自动扫描 VPS 同 `/24` 开放 `443` 的主机后，强制校验**证书域名 A 记录必须反指回该邻居 IP**，直接过滤掉同段内其他用户借壳大站的 Reality 代理节点；通过校验的同段站点仍标注提示，建议人工核验非他人临时占位页，默认主推荐优先输出同区高分无 CDN 高校/机构软件镜像站。
+
+### 常用命令
+
+```bash
+python3 scripts/reality_sni                                        # 在目标 VPS 上直接运行（自动识别国家/ASN/网段）
+python3 scripts/reality_sni --ssh root@1.2.3.4                     # 本机经 SSH 远端测任意 VPS（支持 root@ip:port 与 ~/.ssh/config 别名，远端免部署）
+python3 scripts/reality_sni --ssh my-vps --verify-local            # 远端筛选后再由本机复核 Top 候选的 TLS 1.3 连通性
+python3 scripts/reality_sni --ssh my-vps --no-subnet --top 10      # 跳过 /24 扫描，仅测同区高校/机构镜像站
+python3 scripts/reality_sni --region EU --offline                  # 离线仅使用内置已验目录
+python3 scripts/reality_sni --only-custom -d mirror.hs-esslingen.de -d mirrors.xtom.de
+python3 scripts/reality_sni --ssh my-vps --show-rejected --out dist/sni-report.json
+```

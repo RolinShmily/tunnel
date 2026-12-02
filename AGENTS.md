@@ -6,7 +6,7 @@
 | 客户端模板（`client/`）新增、删除或核心行为变更 | 更新 `docs/client.md` 并运行 `python config.py --example` 刷新 `dist-example/`；如涉及插槽、Profile 或配置字段，同步更新 `scripts/node_gen/`、`config.example.json`、`config.schema.json` 与 `docs/config.md` |
 | 服务端模板（`server/`）新增、删除或入站协议/路由变更 | 更新 `docs/server.md` 并运行 `python config.py --example` 刷新 `dist-example/`；如涉及协议适配或配置字段，同步更新 `scripts/node_gen/`、`config.example.json`、`config.schema.json` 与 `docs/config.md` |
 | 自定义规则集（`rules/`）新增、删除或用途变更 | 更新 `docs/rules.md` |
-| 辅助脚本（`scripts/vps_bench/` 等）变更 | 更新 `docs/scripts.md` |
+| 辅助脚本（`scripts/vps_bench/`、`scripts/reality_sni/` 等）变更 | 更新 `docs/scripts.md` |
 | 第三方核心、规则源或参考配置变更 | 更新 `README.md` 的 Credits 节 |
 | 根目录入口文件/目录或受控资产位置变更 | 更新本文件对应路径 |
 

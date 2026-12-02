@@ -12,11 +12,11 @@ python config.py                     # compile into dist/client/ and dist/server
 
 ## Docs
 
-- [docs/config.md](docs/config.md) — `config.py`, `config.example.json`, `config.schema.json`, `dist-example/`, and `scripts/node_gen/`
-- [docs/client.md](docs/client.md) — `client/` Mihomo base template, profiles, routing, and Tailscale modes
-- [docs/server.md](docs/server.md) — `server/` sing-box base template, topology/stack profiles, and supported inbound protocols
-- [docs/rules.md](docs/rules.md) — `rules/` custom Mihomo classical rule-sets
-- [docs/scripts.md](docs/scripts.md) — `scripts/vps_bench/` VPS benchmarking and diagnostic menu
+- [docs/config.md](docs/config.md)
+- [docs/client.md](docs/client.md)
+- [docs/server.md](docs/server.md)
+- [docs/rules.md](docs/rules.md)
+- [docs/scripts.md](docs/scripts.md)
 
 ## Credits
 
@@ -56,6 +56,8 @@ python config.py                     # compile into dist/client/ and dist/server
 - [IPLARK](https://iplark.com/) — Multi-source IP geolocation raw data and ASN ownership history lookup.
 - [IPQualityScore (IPQS)](https://www.ipqualityscore.com/) — IP fraud, proxy, and VPN risk scoring with configurable strictness levels.
 - [ipify](https://www.ipify.org/) — Public IPv4/IPv6 echo API (`api.ipify.org`, `api64.ipify.org`) used for on-demand public IP detection.
+- Official Mirror Directories ([Arch Linux](https://archlinux.org/mirrors/status/), [Gentoo](https://api.gentoo.org/mirrors/distfiles.xml), [Debian](https://mirror-master.debian.org/status/Mirrors.masterlist), [CRAN](https://cran.r-project.org/CRAN_mirrors.csv)) — Public global HTTPS academic and open-source mirror lists queried by `scripts/reality_sni/` for regional non-CDN SNI discovery.
+- [Team Cymru IP-to-ASN DNS](https://www.team-cymru.com/ip-asn-mapping) — Keyless DNS TXT IP-to-ASN mapping used by `scripts/reality_sni/` for CDN detection and locality scoring.
 - [ylx BBR / TCP Script](https://blog.ylx.me/) — Legacy Linux kernel BBR/congestion control management script (`tcp.sh`).
 - [OmniTT](https://omnitt.com/) — TCP buffer and congestion parameter tuning reference.
 - [03k UE-DDNS](https://blog.03k.org/post/ue-ddns.html) — Dynamic IP DDNS updater script reference (`ddns.03k.org`).
