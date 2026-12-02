@@ -1,6 +1,6 @@
 # tunnel
 
-Personal network configuration templates, custom rules, and helper scripts (Python 3.10+ stdlib only, zero third-party dependencies).
+Personal network configuration templates, custom rules, and helper scripts.
 
 ## Quick Start
 
@@ -56,8 +56,14 @@ python config.py                     # compile into dist/client/ and dist/server
 - [IPLARK](https://iplark.com/) — Multi-source IP geolocation raw data and ASN ownership history lookup.
 - [IPQualityScore (IPQS)](https://www.ipqualityscore.com/) — IP fraud, proxy, and VPN risk scoring with configurable strictness levels.
 - [ipify](https://www.ipify.org/) — Public IPv4/IPv6 echo API (`api.ipify.org`, `api64.ipify.org`) used for on-demand public IP detection.
-- Official Mirror Directories ([Arch Linux](https://archlinux.org/mirrors/status/), [Gentoo](https://api.gentoo.org/mirrors/distfiles.xml), [Debian](https://mirror-master.debian.org/status/Mirrors.masterlist), [CRAN](https://cran.r-project.org/CRAN_mirrors.csv)) — Public global HTTPS academic and open-source mirror lists queried by `scripts/reality_sni/` for regional non-CDN SNI discovery.
-- [Team Cymru IP-to-ASN DNS](https://www.team-cymru.com/ip-asn-mapping) — Keyless DNS TXT IP-to-ASN mapping used by `scripts/reality_sni/` for CDN detection and locality scoring.
 - [ylx BBR / TCP Script](https://blog.ylx.me/) — Legacy Linux kernel BBR/congestion control management script (`tcp.sh`).
 - [OmniTT](https://omnitt.com/) — TCP buffer and congestion parameter tuning reference.
 - [03k UE-DDNS](https://blog.03k.org/post/ue-ddns.html) — Dynamic IP DDNS updater script reference (`ddns.03k.org`).
+
+### Reality SNI Discovery Sources
+
+- [Arch Linux Mirror Status](https://archlinux.org/mirrors/status/) — Global active HTTPS mirror directory queried by `scripts/reality_sni/`.
+- [Gentoo Mirror List](https://api.gentoo.org/mirrors/distfiles.xml) — Country-tagged academic and open-source HTTPS mirror XML feed.
+- [Debian Mirrors Masterlist](https://mirror-master.debian.org/status/Mirrors.masterlist) — Official global university and national research mirror directory.
+- [CRAN Mirrors](https://cran.r-project.org/CRAN_mirrors.csv) — Comprehensive R Archive Network directory of university and research mirrors.
+- [Team Cymru IP-to-ASN DNS](https://www.team-cymru.com/ip-asn-mapping) — Keyless DNS TXT IP-to-ASN mapping used for CDN detection and locality scoring.
