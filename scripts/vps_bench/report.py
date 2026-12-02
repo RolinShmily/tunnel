@@ -14,7 +14,7 @@ _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def default_report_dir() -> Path:
-    repo_candidate = Path(__file__).resolve().parent.parent.parent.parent
+    repo_candidate = Path(__file__).resolve().parent.parent.parent
     if (repo_candidate / "scripts").is_dir() and (repo_candidate / "README.md").is_file():
         return repo_candidate / "dist" / "bench-reports"
     return Path.cwd() / "bench-reports"
