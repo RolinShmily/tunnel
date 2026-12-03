@@ -48,7 +48,7 @@
 
   真正的抖动源应在 Mihomo 之外排查：无线省电模式（实测关闭后 p90 延迟抖动降约 58%）、上行带宽饱和、以及节点自身的延迟波动（可通过 `journalctl -u mihomo | grep -E "timeout|switch|dial"` 在卡顿时刻确认是否与 Mihomo 相关）。
 - **双栈 vs `-v4only`**：`-v4only` 关闭 `ipv6` 与 `dns.ipv6`，并在私网/Tailscale 规则之后通过 `IP-CIDR6,::/0,REJECT,no-resolve` 快速拒绝公网 IPv6，避免无 IPv6 环境下直连报错或卡顿。
-- **DNS 与分流**：FakeIP 模式 + `prefer-h3: false`（DoH 走 TCP；`prefer-h3: true` 会让 DoH3 依赖 UDP，代理抖动时出现 `[UDP] dial Proxy mihomo --> 8.8.8.8:443 i/o timeout` 导致全屋 DNS 超时），按 `nameserver-policy` 分流国内/海外解析；非 CN 域名拦截 `UDP 443`（QUIC 回退 HTTP/2，`REJECT` 返回 RST 使客户端立即回落而非等待超时）；全量采用 `.mrs` 二进制 `rule-providers`。
+- **DNS 与分流**：FakeIP 模式 + `prefer-h3: false`（DoH 走 TCP；`prefer-h3: true` 会让 DoH3 依赖 UDP，代理抖动时出现 `[UDP] dial Proxy mihomo --> 8.8.8.8:443 i/o timeout` 导致全屋 DNS 超时），按 `nameserver-policy` 分流国内/海外解析；非 CN 域名拦截 `UDP 443`（QUIC 回退 HTTP/2，`REJECT` 返回 RST 使客户端立即回落而非等待超时）；`custom_direct` 与 `custom_proxy` 均置于可选 `adblock`（`RULE-SET,adblock,REJECT`）之前，分别作为直连/代理白名单覆盖去广告误杀（非 CN QUIC 拦截仍位于 `custom_proxy` 之前）；全量采用 `.mrs` 二进制 `rule-providers`。
 - **双 TUN 与单 TUN 边界**：
   - 官方 Tailscale 统一区分「内网数据面/P2P UDP 直连」与「官方控制面/官网/DERP TCP 代理」：`tailscale.com` / `tailscale.io` 通过代理 DNS（`8.8.8.8#Proxy`）解析真实 IP 并排除 FakeIP，TCP 连接经 `custom_proxy` 走 `Proxy`，而 `tailscaled` UDP 与 `41641` P2P / STUN 由 `RULE-SET,tailscale,Direct` 优先直连。
   - `desktop` / `lan` / `router` 双 TUN Profile 在 `tun.route-exclude-address` 排除 Tailnet 网段，并将 `+.ts.net` 在 `dns.nameserver-policy` 指向本地 MagicDNS（`100.100.100.100`），适配系统独立 Tailscale 客户端。

@@ -432,7 +432,7 @@
             },
             "adblock": {
               "type": "object",
-              "description": "[Optional | All client profiles] Inject RULE-SET,adblock,REJECT right after custom_direct.",
+              "description": "[Optional | All client profiles] Inject RULE-SET,adblock,REJECT after custom_direct and custom_proxy (so both custom whitelists override adblock).",
               "additionalProperties": false,
               "properties": {
                 "enabled": { "type": "boolean", "default": false },

@@ -135,8 +135,8 @@ rules:
   - RULE-SET,custom_direct,Direct
   # drop non-CN QUIC (UDP 443) for HTTP/2 fallback
   - AND,((NETWORK,udp),(DST-PORT,443),(NOT,((RULE-SET,cn_domain)))),REJECT
-# @slot:rules-adblock
   - RULE-SET,custom_proxy,Proxy
+# @slot:rules-adblock
 
   - RULE-SET,ai_domain,Proxy
   - RULE-SET,youtube_domain,Proxy

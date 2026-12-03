@@ -145,7 +145,7 @@ config.json
 | `stacks` | 否 | `["dual", "v4only"]` | 默认输出的客户端网络栈；单 Profile 可在自身内部用 `stacks` 单独覆写 |
 | `common.api_secret` | 是 | — | Mihomo `external-controller` REST API 密钥（>= 16 位） |
 | `common.ruleset_proxy` | 否 | `"https://gh-proxy.com/"` | GitHub 规则与 UI 镜像前缀（须以 `/` 结尾）；自动按镜像主机名注入直连与 DNS 绕过防冷启动死锁；留空 `""` 则全部直连 |
-| `common.adblock` | 否 | `{ enabled: false, rule_url: "..." }` | 开启后在 `custom_direct` 后注入 `RULE-SET,adblock,REJECT` 及 `rule-provider`（自动识别 `.mrs` / `.yaml` / `.list`） |
+| `common.adblock` | 否 | `{ enabled: false, rule_url: "..." }` | 开启后在 `custom_direct` 与 `custom_proxy` 之后注入 `RULE-SET,adblock,REJECT` 及 `rule-provider`（两者均可作为白名单覆盖去广告误杀；自动识别 `.mrs` / `.yaml` / `.list`） |
 | `common.subscribes` | 否 | `{ enabled: false, urls: [] }` | 开启后注入外部 `proxy-providers` 并挂载到 `Proxy` 组的 `use:` |
 | `common.headscale` | 否 | `{ enabled: false, host: "", ips: [], magic_dns_domain: "" }` | 仅自建 Headscale 时开启：注入控制面域名/IP（支持单 IP 或 CIDR，`-v4only` 自动跳过 IPv6）直连与 FakeIP 绕过，并按 Profile 自动路由 `magic_dns_domain` |
 
