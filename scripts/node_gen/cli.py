@@ -17,7 +17,6 @@ from .render_client import (
 )
 from .render_server import load_server_spec, render_server_profile
 from .schema import (
-    DEFAULT_RELAY_ROUTE,
     VALID_STACKS,
     load_config,
     validate_config,
@@ -41,14 +40,11 @@ Both `server` and `client` follow the mirrored { stacks, common, profiles } shap
       anytls             [TCP] password (>=16), tls: { sni, cert_path, key_path, alpn?, skip_cert_verify? }
       hysteria2          [UDP] password (>=16), tls: { sni, cert_path, key_path, skip_cert_verify? }
       vless-ws           [TCP] uuid, tls: { sni, cert_path, key_path }, ws: { path, max_early_data?, early_data_header? }
-  profiles (3 self-contained topologies):
+  profiles (2 self-contained topologies):
     direct               { enabled, stacks? } -> sing-box*.json (standalone direct outbound)
     forward              { enabled, stacks?, landing_host, landing_stacks? }
                          -> sing-box-forward*.json (L4 port relay, no double encryption)
                           + sing-box-forward-landing*.json (hosts server.common.inbounds)
-    relay                { enabled, stacks?, route: { default, landing_rule_sets, landing_domains }, landing: { host, stacks?, inbound } }
-                         -> sing-box-relay*.json (decrypt + split-route to landing-out, default: direct + [ai])
-                          + sing-box-relay-landing*.json (hosts relay.landing.inbound)
 
 [2] client  -> renders dist/client/ Mihomo profiles, mihomo-clash-nodes.yaml, v2ray-nodes.txt, uri
   stacks                 ["dual", "v4only"] default stacks (overridable per profile)
@@ -58,6 +54,7 @@ Both `server` and `client` follow the mirrored { stacks, common, profiles } shap
     adblock              [Optional] { enabled, rule_url }
     subscribes           [Optional] { enabled, urls[] }
     headscale            [Optional] { enabled, host, ips[], magic_dns_domain }
+    landing              [Optional] { enabled, dialer_proxy, host, nodes[] } landing nodes (e.g. US) via dialer-proxy over Proxy group
   profiles:
     desktop              { enabled, stacks? } -> mihomo-clash*.yaml
     lan                  { enabled, stacks? } -> mihomo-clash-lan*.yaml
@@ -308,9 +305,23 @@ def print_catalog(catalog):
         print(f"  {entry['id']:<30} -> {entry['rel_path']:<44} {entry['description']}")
 
 
+class _HelpAction(argparse.Action):
+    """Custom -h/--help: print argparse usage plus the config field reference."""
+
+    def __init__(self, option_strings, dest=argparse.SUPPRESS, default=argparse.SUPPRESS, help=None):
+        super().__init__(option_strings=option_strings, dest=dest, default=default, nargs=0, help=help)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(parser.format_help())
+        print()
+        print(CONFIG_GUIDE.rstrip())
+        parser.exit()
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Compile Mihomo client profiles and sing-box server configs from config.json."
+        description="Compile Mihomo client profiles and sing-box server configs from config.json.",
+        add_help=False,
     )
     parser.add_argument(
         "--only",
@@ -344,6 +355,12 @@ def parse_args(argv=None):
         help="Dry-run without writing files",
     )
     parser.add_argument(
+        "-h",
+        "--help",
+        action=_HelpAction,
+        help="show this help message and exit",
+    )
+    parser.add_argument(
         "--example",
         action="store_true",
         help="Render all protocols/topologies from config.example.json into dist-example/ with placeholders preserved",
@@ -353,20 +370,11 @@ def parse_args(argv=None):
         action="store_true",
         help="List supported protocols and render targets",
     )
-    parser.add_argument(
-        "--guide",
-        action="store_true",
-        help="Print config.json field reference and profile scope mapping",
-    )
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     args = parse_args(argv)
-
-    if args.guide:
-        print(CONFIG_GUIDE.rstrip())
-        return 0
 
     catalog = build_catalog(REPO_ROOT)
 
@@ -406,14 +414,6 @@ def main(argv=None):
         e["kind"] == "server_profile" and e["profile"]["role"] == "forward-landing"
         for e in selected
     )
-    need_relay_entry = any(
-        e["kind"] == "server_profile" and e["profile"]["role"] == "relay"
-        for e in selected
-    )
-    need_relay_landing = any(
-        e["kind"] == "server_profile" and e["profile"]["role"] == "relay-landing"
-        for e in selected
-    )
     need_tailscale_profile = any(
         e["kind"] == "client_profile" and e["profile"].get("tailscale_mode") == "native"
         for e in selected
@@ -425,8 +425,6 @@ def main(argv=None):
         need_server_direct=need_server_direct,
         need_forward_entry=need_forward_entry,
         need_forward_landing=need_forward_landing,
-        need_relay_entry=need_relay_entry,
-        need_relay_landing=need_relay_landing,
         need_tailscale_profile=need_tailscale_profile,
     )
 
@@ -476,19 +474,11 @@ def main(argv=None):
         )
 
     active = []
-    if need_client or need_server_direct or need_forward_entry or need_forward_landing or need_relay_entry:
+    if need_client or need_server_direct or need_forward_entry or need_forward_landing:
         proto_summary = ", ".join(f"{n['name']}({n['type']})" for n in enabled_inbounds)
         active.append(f"inbounds={proto_summary}")
     if need_forward_entry or need_forward_landing:
         active.append("forward")
-    if need_relay_entry:
-        r_cfg = config["server"]["profiles"]["relay"]
-        l_ib = r_cfg["landing"]["inbound"]
-        r_def = str(r_cfg.get("route", DEFAULT_RELAY_ROUTE).get("default", "direct")).strip().lower()
-        active.append(f"relay(default={r_def})->{l_ib['name']}({l_ib['type']})")
-    elif need_relay_landing:
-        l_ib = config["server"]["profiles"]["relay"]["landing"]["inbound"]
-        active.append(f"relay-landing={l_ib['name']}({l_ib['type']})")
     if need_client:
         common_cfg = config["client"]["common"]
         if common_cfg["headscale"].get("enabled"):
@@ -497,6 +487,9 @@ def main(argv=None):
             active.append("adblock")
         if common_cfg["subscribes"].get("enabled") and common_cfg["subscribes"].get("urls"):
             active.append("proxy-providers")
+        landing_cfg = common_cfg.get("landing") or {}
+        if landing_cfg.get("enabled"):
+            active.append(f"landing={len(landing_cfg.get('nodes') or [])} nodes via {landing_cfg.get('dialer_proxy', 'Proxy')}")
         active.append(f"ruleset-proxy={resolve_ruleset_prefix(common_cfg) or '(direct)'}")
 
     feature_desc = f" [{'; '.join(active)}]" if active else ""

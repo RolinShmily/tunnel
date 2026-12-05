@@ -288,7 +288,7 @@
         },
         "common": {
           "type": "object",
-          "description": "Primary VPS host and protocol inbounds shared by direct/forward/relay server topologies and all clients.",
+          "description": "Primary VPS host and protocol inbounds shared by direct/forward server topologies and all clients.",
           "required": ["inbounds"],
           "additionalProperties": false,
           "properties": {
@@ -306,7 +306,7 @@
         },
         "profiles": {
           "type": "object",
-          "description": "Self-contained server topologies (maps 1:1 to server/profiles.json): standalone direct, L4 transparent forward pair, and protocol-level relay pair.",
+          "description": "Self-contained server topologies (maps 1:1 to server/profiles.json): standalone direct and L4 transparent forward pair.",
           "additionalProperties": false,
           "properties": {
             "direct": {
@@ -335,68 +335,6 @@
                 "landing_stacks": {
                   "$ref": "#/definitions/stacksList",
                   "description": "Optional stack override for the forward-landing VPS (defaults to server.stacks)."
-                }
-              }
-            },
-            "relay": {
-              "type": "object",
-              "description": "[Pair: sing-box-relay*.json + sing-box-relay-landing*.json] Protocol-level relay + landing pair. Relay decrypts server.common.inbounds and routes traffic to landing-out via route policy; landing hosts relay.landing.inbound.",
-              "additionalProperties": false,
-              "properties": {
-                "enabled": { "type": "boolean", "default": false },
-                "stacks": {
-                  "$ref": "#/definitions/stacksList",
-                  "description": "Optional stack override for the relay VPS (defaults to server.stacks)."
-                },
-                "route": {
-                  "type": "object",
-                  "description": "Relay outbound routing policy.",
-                  "additionalProperties": false,
-                  "properties": {
-                    "default": {
-                      "type": "string",
-                      "enum": ["direct", "landing"],
-                      "default": "direct",
-                      "description": "\"direct\" (default): exit direct from relay VPS and send only landing_rule_sets / landing_domains to landing-out (e.g. AI clean-IP landing). \"landing\": route all traffic through landing-out (protocol translation)."
-                    },
-                    "landing_rule_sets": {
-                      "type": "array",
-                      "items": { "type": "string" },
-                      "default": ["ai"],
-                      "description": "[Used when route.default=\"direct\"] Preset geosite aliases (ai, netflix, tiktok, disney, youtube, google, paypal, crypto) or custom remote .srs/.json rule-set URLs routed to landing-out."
-                    },
-                    "landing_domains": {
-                      "type": "array",
-                      "items": { "type": "string" },
-                      "default": [],
-                      "description": "[Used when route.default=\"direct\"] Extra domain suffixes routed to landing-out (e.g. [\"claude.ai\", \"ip.sb\"])."
-                    },
-                    "download_detour": {
-                      "type": "string",
-                      "enum": ["direct", "landing-out"],
-                      "default": "direct",
-                      "description": "Outbound tag used by relay sing-box to fetch remote .srs rule-sets. Use \"direct\" for overseas relays or \"landing-out\" if the relay cannot reach GitHub directly."
-                    }
-                  }
-                },
-                "landing": {
-                  "type": "object",
-                  "description": "Landing VPS settings paired with this relay (generates both relay's landing-out outbound and sing-box-relay-landing*.json).",
-                  "additionalProperties": false,
-                  "properties": {
-                    "host": {
-                      "type": "string",
-                      "description": "Landing VPS IP or domain dialed by relay's landing-out. Direct IP is recommended (domain auto-injects sing-box local DNS)."
-                    },
-                    "stacks": {
-                      "$ref": "#/definitions/stacksList",
-                      "description": "Optional stack override for the relay-landing VPS (defaults to server.stacks)."
-                    },
-                    "inbound": {
-                      "$ref": "#/definitions/inboundSpec",
-                      "description": "Single protocol inbound on the landing VPS (and matching outbound on the relay VPS)."
-                    }
-                  }
                 }
               }
             }
@@ -473,6 +411,29 @@
                 "magic_dns_domain": {
                   "type": "string",
                   "description": "Optional Headscale base_domain for MagicDNS (e.g. \"corp.internal\")."
+                }
+              }
+            },
+            "landing": {
+              "type": "object",
+              "description": "[Optional | All client profiles] Landing node farm (e.g. US) tunneled through the primary/main node (Proxy group) via Mihomo dialer-proxy. When enabled, ALL proxy rules target the Landing group and the group lists [node1..n, dialer_proxy, Direct] for one-click exit switching.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": false },
+                "dialer_proxy": {
+                  "type": "string",
+                  "default": "Proxy",
+                  "description": "Proxy/group name landing nodes dial through (e.g. \"Proxy\" = main node exit). Must not equal a landing node name, \"Landing\", or \"REJECT\" (would create a proxy loop). No quotes/newlines."
+                },
+                "host": {
+                  "type": "string",
+                  "description": "Default connect host for landing nodes when a node omits client.host (e.g. landing VPS IP or domain)."
+                },
+                "nodes": {
+                  "type": "array",
+                  "description": "Landing nodes (vless-reality / anytls / vless-ws only; hysteria2 UDP is unsupported behind dialer-proxy). Name with location shorthand (e.g. \"US\"). Each inherits inboundSpec with need_outbound semantics (no server inbound required).",
+                  "minItems": 1,
+                  "items": { "$ref": "#/definitions/inboundSpec" }
                 }
               }
             }

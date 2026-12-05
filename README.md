@@ -6,7 +6,7 @@ Personal network configuration templates, custom rules, and helper scripts.
 
 ```bash
 cp config.example.json config.json   # fill server & client settings (supports // comments & config.schema.json)
-python config.py --preview           # dry-run output list (see --guide / --list)
+python config.py --preview           # dry-run output list (see --help / --list)
 python config.py                     # compile into dist/client/ and dist/server/
 ```
 
@@ -28,7 +28,7 @@ python config.py                     # compile into dist/client/ and dist/server
 
 ### Rules & Configuration References
 
-- [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — Binary `.mrs` (client) and `.srs` (server relay) GeoSite and GeoIP rule-sets.
+- [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — Binary `.mrs` (client) GeoSite and GeoIP rule-sets.
 - [qichiyuhub/rule](https://github.com/qichiyuhub/rule) — `fakeipfilter-cn` and `fakeipfilter-!cn` domain lists for FakeIP bypass.
 - [TG-Twilight/AWAvenue-Ads-Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) — Lightweight `.mrs` ad-blocking rule set used by the optional AdBlock overlay.
 - [powerfullz/override-rules](https://github.com/powerfullz/override-rules) — Mihomo override reference inspiring native Tailscale outbound templates, Steam/Google Play CN direct fixes, sniffer tweaks, and DNS HTTP/3 preference.

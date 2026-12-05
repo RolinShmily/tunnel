@@ -28,7 +28,7 @@
 ## 通用约定
 
 - **核心版本要求**：节点列表由配置动态注入（不再写死固定协议）；启用 `anytls` 时，客户端 Mihomo 核心需 `>= v1.19.3`。
-- **代理组**：精简为 `Proxy`（手动选择）+ `Auto`（`fallback` 严格优先级回退）+ `Direct`，不拆分多服务分组。
+- **代理组**：默认精简为 `Proxy`（手动选择）+ `Auto`（`fallback` 严格优先级回退）+ `Direct`；启用 `client.common.landing` 时额外注入 `Landing`（单通道出口切换组），不拆分多服务分组。
   - **`Auto`** 为 `fallback`，按配置的启用节点顺序依次探测，末位固定为 `Direct`，取第一个健康检查通过的节点，**不做延迟比较**。首选节点只要能通就一定选它，后续节点仅在上游确实不可用时才接管，`Direct` 置于末位保证只要还有节点可用，代理流量就不会脱离隧道（手动专属节点可排除在 `Auto` 外，见 [docs/config.md](config.md)）。
   - `fallback` 语义本身已是「固定优先级 + 不可用才降级」，**无需 `url-test`**：`url-test` 按延迟排序，会让快但非首选的节点抢占（且 `Direct` 无加密无绕路，结构性永远最快，纳入后必然抢占代理流量）。
   - `max-failed-times: 3` 的语义是**「连续 3 次实际拨号失败后强制触发一次健康检查」**（而非「累计失败 3 次才降级」）——它让节点在两次 `interval` 之间死掉时也能被快速降级，避免黑洞节点持续接收流量；`timeout: 5000` 容忍瞬时高延迟。
@@ -47,6 +47,16 @@
   另外实测了**降级期间的 UDP 连续性**：在 `fallback` 从首选节点降级到备用节点、再回切的全过程中，以 0.3s 间隔连续发送 12 个 UDP 包，**丢包 0**。连接在建立时即绑定具体 outbound，降级不影响已建立的会话。
 
   真正的抖动源应在 Mihomo 之外排查：无线省电模式（实测关闭后 p90 延迟抖动降约 58%）、上行带宽饱和、以及节点自身的延迟波动（可通过 `journalctl -u mihomo | grep -E "timeout|switch|dial"` 在卡顿时刻确认是否与 Mihomo 相关）。
+- **`Landing` 组（落地机经 A 中转，`client.common.landing.enabled = true` 时）**：
+  - **单通道全量继承**：启用落地后，`custom_proxy`、各 `RULE-SET,*,Proxy` 与兜底 `MATCH,Proxy` 全部改指 `Landing` 组——不再按站点分流，所有代理流量由一个开关决定出口。
+  - **`Landing` 组候选**：`[落地节点1..n, Proxy, Direct]`（落地节点名用位置简写，如 `US`）：
+    - 选 **`US` 等落地节点** → 全量流量 本机 → 主线节点（`dialer-proxy: Proxy` 仅拨号通路，主线不解密/不承载落地入站）→ 落地机 → 公网。
+    - 选 **`Proxy`** → 一键回退主线直出（无需改配置即可关闭落地）。
+    - 选 **`Direct`** → 全直连（排查用）。
+  - **落地节点不进 `Proxy` / `Auto`**：避免 `US(dialer Proxy) -> Proxy -> US -> …` 环；主线节点仍留在 `Proxy` / `Auto` 供 `dialer-proxy` 拨号与 Landing 内回退使用。
+  - **面板操作**：规则链上只有一个生效开关——开启落地时操作 `Landing` 组（其它组点了不产生路由效果）；未开启落地时操作 `Proxy` 组（`Landing` 不出现）。切换即对新连接生效，不中断已建立连接（见上文「组切换不会中断已建立的连接」实测）。
+  - **协议限制**：落地机 B 仅支持 TCP 传输协议（`vless-reality` / `anytls` / `vless-ws`）；`hysteria2`（UDP）经 `dialer-proxy` 链式拨号不稳定，校验层直接拒绝。
+
 - **双栈 vs `-v4only`**：`-v4only` 关闭 `ipv6` 与 `dns.ipv6`，并在私网/Tailscale 规则之后通过 `IP-CIDR6,::/0,REJECT,no-resolve` 快速拒绝公网 IPv6，避免无 IPv6 环境下直连报错或卡顿。
 - **DNS 与分流**：FakeIP 模式 + `prefer-h3: false`（DoH 走 TCP；`prefer-h3: true` 会让 DoH3 依赖 UDP，代理抖动时出现 `[UDP] dial Proxy mihomo --> 8.8.8.8:443 i/o timeout` 导致全屋 DNS 超时），按 `nameserver-policy` 分流国内/海外解析；非 CN 域名拦截 `UDP 443`（QUIC 回退 HTTP/2，`REJECT` 返回 RST 使客户端立即回落而非等待超时）；`custom_direct` 与 `custom_proxy` 均置于可选 `adblock`（`RULE-SET,adblock,REJECT`）之前，分别作为直连/代理白名单覆盖去广告误杀（非 CN QUIC 拦截仍位于 `custom_proxy` 之前）；全量采用 `.mrs` 二进制 `rule-providers`。
 - **双 TUN 与单 TUN 边界**：

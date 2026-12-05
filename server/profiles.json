@@ -20,11 +20,6 @@
       "filename": "sing-box-forward",
       "landing_filename": "sing-box-forward-landing",
       "description": "Transparent L4 port forwarder + landing pair (no double encryption)"
-    },
-    "relay": {
-      "filename": "sing-box-relay",
-      "landing_filename": "sing-box-relay-landing",
-      "description": "Protocol-level relay + landing pair (server-side split routing)"
     }
   }
 }

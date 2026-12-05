@@ -9,35 +9,14 @@ import re
 
 from .protocols import get_adapter, get_client_auto, is_placeholder, resolve_inbound_tags
 
-RESERVED_PROXY_NAMES = {"auto", "direct", "proxy", "tailscale", "reject"}
+RESERVED_PROXY_NAMES = {"auto", "direct", "proxy", "landing", "tailscale", "reject"}
 VALID_STACKS = ("dual", "v4only")
-VALID_RELAY_DEFAULTS = ("direct", "landing")
-VALID_DOWNLOAD_DETOURS = ("direct", "landing-out")
 LEGACY_PROTO_SECTIONS = ("reality", "hysteria2", "ws")
-
-_META_SING_GEOSITE = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite"
-RELAY_RULE_SET_PRESETS = {
-    "ai": ("geosite-ai", f"{_META_SING_GEOSITE}/category-ai-!cn.srs"),
-    "netflix": ("geosite-netflix", f"{_META_SING_GEOSITE}/netflix.srs"),
-    "tiktok": ("geosite-tiktok", f"{_META_SING_GEOSITE}/tiktok.srs"),
-    "disney": ("geosite-disney", f"{_META_SING_GEOSITE}/disney.srs"),
-    "youtube": ("geosite-youtube", f"{_META_SING_GEOSITE}/youtube.srs"),
-    "google": ("geosite-google", f"{_META_SING_GEOSITE}/google.srs"),
-    "paypal": ("geosite-paypal", f"{_META_SING_GEOSITE}/paypal.srs"),
-    "crypto": ("geosite-crypto", f"{_META_SING_GEOSITE}/category-cryptocurrency.srs"),
-}
 
 DEFAULT_ADBLOCK_URL = (
     "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/"
     "main/Filters/AWAvenue-Ads-Rule-Clash.mrs"
 )
-
-DEFAULT_RELAY_ROUTE = {
-    "default": "direct",
-    "landing_rule_sets": ["ai"],
-    "landing_domains": [],
-    "download_detour": "direct",
-}
 
 DEFAULT_SERVER = {
     "stacks": ["dual", "v4only"],
@@ -50,14 +29,6 @@ DEFAULT_SERVER = {
         "forward": {
             "enabled": False,
             "landing_host": "",
-        },
-        "relay": {
-            "enabled": False,
-            "route": copy.deepcopy(DEFAULT_RELAY_ROUTE),
-            "landing": {
-                "host": "",
-                "inbound": None,
-            },
         },
     },
 }
@@ -80,6 +51,12 @@ DEFAULT_CLIENT = {
             "host": "",
             "ips": [],
             "magic_dns_domain": "",
+        },
+        "landing": {
+            "enabled": False,
+            "dialer_proxy": "Proxy",
+            "host": "",
+            "nodes": [],
         },
     },
     "profiles": {
@@ -309,24 +286,7 @@ def _merge_server(raw_server, path):
             if not isinstance(val, dict):
                 raise ValueError(f"Section 'server.profiles.{prof_id}' must be a JSON object in {path}; aborted.")
             merged = copy.deepcopy(server["profiles"].get(prof_id, {"enabled": False}))
-            if prof_id == "relay":
-                for k, v in val.items():
-                    if k == "route":
-                        if not isinstance(v, dict):
-                            raise ValueError(f"Section 'server.profiles.relay.route' must be a JSON object in {path}; aborted.")
-                        route_merged = copy.deepcopy(merged.get("route", DEFAULT_RELAY_ROUTE))
-                        route_merged.update(v)
-                        merged["route"] = route_merged
-                    elif k == "landing":
-                        if not isinstance(v, dict):
-                            raise ValueError(f"Section 'server.profiles.relay.landing' must be a JSON object in {path}; aborted.")
-                        land_merged = copy.deepcopy(merged.get("landing", {"host": "", "inbound": None}))
-                        land_merged.update(v)
-                        merged["landing"] = land_merged
-                    else:
-                        merged[k] = v
-            else:
-                merged.update(val)
+            merged.update(val)
             server["profiles"][prof_id] = merged
 
     return server
@@ -348,7 +308,7 @@ def _merge_client(raw_client, path):
         for key in ("api_secret", "ruleset_proxy"):
             if key in raw_common:
                 client["common"][key] = raw_common[key]
-        for sub in ("adblock", "subscribes", "headscale"):
+        for sub in ("adblock", "subscribes", "headscale", "landing"):
             if sub in raw_common:
                 if not isinstance(raw_common[sub], dict):
                     raise ValueError(f"Section 'client.common.{sub}' must be a JSON object in {path}; aborted.")
@@ -402,7 +362,7 @@ def load_config(repo_root, explicit_path=None):
         notice = (
             "Notice: loaded legacy 5-section config.json (reality/hysteria2/ws); "
             "migrate to the unified {stacks, common, profiles} schema "
-            "(see config.example.json or run `python config.py --guide`)."
+            "(see config.example.json or run `python config.py --help`)."
         )
         return path, cfg, notice
 
@@ -447,69 +407,75 @@ def _validate_inbound_name(node, label):
     return name
 
 
-def _validate_relay_route(route_cfg):
-    if not isinstance(route_cfg, dict):
-        raise ValueError("server.profiles.relay.route must be a JSON object; aborted.")
-
-    default_out = str(route_cfg.get("default", "direct")).strip().lower()
-    if default_out not in VALID_RELAY_DEFAULTS:
-        raise ValueError(
-            f"server.profiles.relay.route.default must be one of {list(VALID_RELAY_DEFAULTS)}; aborted."
-        )
-
-    detour = str(route_cfg.get("download_detour", "direct")).strip()
-    if detour not in VALID_DOWNLOAD_DETOURS:
-        raise ValueError(
-            f"server.profiles.relay.route.download_detour must be one of {list(VALID_DOWNLOAD_DETOURS)}; aborted."
-        )
-
-    if default_out != "direct":
+def _validate_landing_config(common_cfg, enabled_inbounds):
+    """Validate client.common.landing; enabled_inbounds carries A-node names for collision checks."""
+    landing = common_cfg.get("landing", {})
+    if not isinstance(landing, dict):
+        raise ValueError("client.common.landing must be a JSON object; aborted.")
+    enabled_flag = landing.get("enabled", False)
+    if not isinstance(enabled_flag, bool):
+        raise ValueError("client.common.landing.enabled must be a boolean; aborted.")
+    if not enabled_flag:
         return
 
-    raw_sets = route_cfg.get("landing_rule_sets", [])
-    if not isinstance(raw_sets, list):
-        raise ValueError("server.profiles.relay.route.landing_rule_sets must be a list; aborted.")
-    valid_sets = []
-    for item in raw_sets:
-        val = str(item).strip()
-        if not val or is_placeholder(val):
-            continue
-        lower = val.lower()
-        if lower in RELAY_RULE_SET_PRESETS:
-            valid_sets.append(lower)
-        elif re.fullmatch(r"https?://[^\s]+", val):
-            path_part = re.split(r"[?#]", val, maxsplit=1)[0].lower()
-            if not path_part.endswith((".srs", ".json")):
-                raise ValueError(
-                    f"Custom relay rule-set URL must end with .srs or .json: {val}; aborted."
-                )
-            valid_sets.append(val)
-        else:
-            presets = ", ".join(sorted(RELAY_RULE_SET_PRESETS))
-            raise ValueError(
-                f"Unknown relay landing_rule_set '{val}' "
-                f"(use preset [{presets}] or an http(s) .srs/.json URL); aborted."
-            )
-
-    raw_domains = route_cfg.get("landing_domains", [])
-    if not isinstance(raw_domains, list):
-        raise ValueError("server.profiles.relay.route.landing_domains must be a list; aborted.")
-    valid_domains = []
-    for item in raw_domains:
-        val = str(item).strip()
-        if not val or is_placeholder(val):
-            continue
-        if re.search(r"[\s/:]", val):
-            raise ValueError(
-                f"Invalid domain suffix in server.profiles.relay.route.landing_domains: {val}; aborted."
-            )
-        valid_domains.append(val)
-
-    if not valid_sets and not valid_domains:
+    dialer = str(landing.get("dialer_proxy", "Proxy")).strip()
+    if not dialer or is_placeholder(dialer) or re.search(r"[\r\n\"]", dialer):
         raise ValueError(
-            "server.profiles.relay.route.default is 'direct' but both landing_rule_sets and "
-            "landing_domains are empty; configure at least one rule or set default to 'landing'; aborted."
+            "client.common.landing.dialer_proxy must be a proxy/group name without newlines or quotes; aborted."
         )
+    if dialer.lower() in ("landing", "reject"):
+        raise ValueError(
+            "client.common.landing.dialer_proxy must not be 'Landing' or 'REJECT' (would create a proxy loop); aborted."
+        )
+
+    raw_host = str(landing.get("host", "")).strip()
+    if raw_host and not is_placeholder(raw_host) and re.search(r"[\s/:]", raw_host):
+        raise ValueError(
+            "client.common.landing.host must be a hostname or IP without scheme/path; aborted."
+        )
+
+    raw_nodes = landing.get("nodes", [])
+    if not isinstance(raw_nodes, list):
+        raise ValueError("client.common.landing.nodes must be a list; aborted.")
+    if not raw_nodes:
+        raise ValueError(
+            "client.common.landing.enabled is true but nodes is empty; aborted."
+        )
+
+    seen_names = set()
+    for idx, node in enumerate(raw_nodes):
+        if not isinstance(node, dict):
+            raise ValueError(f"client.common.landing.nodes[{idx}] must be a JSON object; aborted.")
+        name = _validate_inbound_name(node, f"client.common.landing.nodes[{idx}]")
+        node["name"] = name
+        if name in seen_names:
+            raise ValueError(f"Duplicate landing node name '{name}'; aborted.")
+        seen_names.add(name)
+        if name.lower() == dialer.lower():
+            raise ValueError(
+                f"Landing node name '{name}' equals dialer_proxy '{dialer}' "
+                "(node would dial through itself); aborted."
+            )
+        for other in enabled_inbounds:
+            if name.lower() == str(other.get("name", "")).strip().lower():
+                raise ValueError(
+                    f"Landing node name '{name}' collides with server.common.inbounds name; "
+                    "Mihomo proxy names must be unique; aborted."
+                )
+        get_client_auto(node)
+        adapter = get_adapter(node.get("type"))
+        adapter.validate(
+            node,
+            default_host=raw_host,
+            need_outbound=True,
+            need_inbound=False,
+        )
+        if adapter.transport_l4 == "udp":
+            raise ValueError(
+                f"landing node '{name}': UDP transport protocols (hysteria2) are not supported "
+                "as a landing node behind dialer-proxy in Mihomo; use a TCP protocol "
+                "(vless-reality / anytls / vless-ws); aborted."
+            )
 
 
 def validate_config(
@@ -518,8 +484,6 @@ def validate_config(
     need_server_direct=False,
     need_forward_entry=False,
     need_forward_landing=False,
-    need_relay_entry=False,
-    need_relay_landing=False,
     need_tailscale_profile=False,
 ):
     """Validate active server topologies and client settings independently."""
@@ -527,7 +491,7 @@ def validate_config(
     server_host = str(server_cfg["common"].get("host", "")).strip()
     enabled_inbounds = get_enabled_inbounds(config)
 
-    need_primary_inbounds = bool(need_server_direct or need_forward_landing or need_relay_entry)
+    need_primary_inbounds = bool(need_server_direct or need_forward_landing)
 
     if need_client or need_primary_inbounds or need_forward_entry:
         if not enabled_inbounds:
@@ -590,28 +554,6 @@ def validate_config(
                 "server.profiles.forward.landing_host must be a valid hostname or IP; aborted."
             )
 
-    if need_relay_entry or need_relay_landing:
-        relay_cfg = server_cfg["profiles"].get("relay", {})
-        landing_cfg = relay_cfg.get("landing", {})
-        if not isinstance(landing_cfg, dict):
-            raise ValueError("server.profiles.relay.landing must be a JSON object; aborted.")
-        landing_host = str(landing_cfg.get("host", "")).strip()
-        landing_inbound = landing_cfg.get("inbound")
-        if not isinstance(landing_inbound, dict):
-            raise ValueError(
-                "server.profiles.relay.landing.inbound must be a protocol object; aborted."
-            )
-        _validate_inbound_name(landing_inbound, "server.profiles.relay.landing.inbound")
-        landing_adapter = get_adapter(landing_inbound.get("type"))
-        landing_adapter.validate(
-            landing_inbound,
-            default_host=landing_host,
-            need_outbound=need_relay_entry,
-            need_inbound=need_relay_landing,
-        )
-        if need_relay_entry:
-            _validate_relay_route(relay_cfg.get("route", DEFAULT_RELAY_ROUTE))
-
     if need_client:
         client_cfg = config["client"]
         common = client_cfg["common"]
@@ -667,6 +609,8 @@ def validate_config(
                 raise ValueError(
                     "client.common.headscale.enabled is true but host, ips, and magic_dns_domain are all empty; aborted."
                 )
+
+        _validate_landing_config(common, enabled_inbounds)
 
         if need_tailscale_profile:
             ts = profiles.get("tailscale", {})

@@ -1,7 +1,10 @@
 {
   "$schema": "./config.schema.json",
   "server": {
-    "stacks": ["dual", "v4only"],
+    "stacks": [
+      "dual",
+      "v4only"
+    ],
     "common": {
       "host": "<vps-host>",
       "inbounds": [
@@ -74,35 +77,17 @@
       "forward": {
         "enabled": false,
         "landing_host": "<landing-vps-host>",
-        "landing_stacks": ["dual"]
-      },
-      "relay": {
-        "enabled": false,
-        "route": {
-          "default": "direct",
-          "landing_rule_sets": ["ai"],
-          "landing_domains": []
-        },
-        "landing": {
-          "host": "<landing-vps-host>",
-          "stacks": ["dual"],
-          "inbound": {
-            "name": "Landing",
-            "type": "anytls",
-            "port": 443,
-            "password": "<landing-password>",
-            "tls": {
-              "sni": "<landing-sni>",
-              "cert_path": "<landing-cert-path>",
-              "key_path": "<landing-key-path>"
-            }
-          }
-        }
+        "landing_stacks": [
+          "dual"
+        ]
       }
     }
   },
   "client": {
-    "stacks": ["dual", "v4only"],
+    "stacks": [
+      "dual",
+      "v4only"
+    ],
     "common": {
       "api_secret": "<api-secret>",
       "ruleset_proxy": "https://gh-proxy.com/",
@@ -119,6 +104,23 @@
         "host": "",
         "ips": [],
         "magic_dns_domain": ""
+      },
+      "landing": {
+        "enabled": false,
+        "dialer_proxy": "Proxy",
+        "host": "<landing-vps-host>",
+        "nodes": [
+          {
+            "name": "US",
+            "type": "anytls",
+            "port": 443,
+            "password": "<landing-password>",
+            "tls": {
+              "sni": "<landing-sni>",
+              "skip_cert_verify": false
+            }
+          }
+        ]
       }
     },
     "profiles": {

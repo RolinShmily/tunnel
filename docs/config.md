@@ -23,7 +23,7 @@ config.json
 ├── server
 │   ├── stacks          -> 默认服务端网络栈 ["dual", "v4only"]（单 Profile 可覆写）
 │   ├── common          -> 主 VPS 地址 host 与入站数组 inbounds[]（兼作客户端节点源）
-│   └── profiles        -> 3 套自包含服务端拓扑：direct（单机）/ forward（四层透明转发对）/ relay（协议级分流中转对）
+│   └── profiles        -> 2 套自包含服务端拓扑：direct（单机）/ forward（四层透明转发对）
 └── client
     ├── stacks          -> 默认客户端网络栈 ["dual", "v4only"]（单 Profile 可覆写）
     ├── common          -> 全部已启用客户端 Profile 共享（API 密钥、镜像、AdBlock、订阅、Headscale）
@@ -40,9 +40,9 @@ config.json
 | --- | --- | --- | --- |
 | `stacks` | 否 | `["dual", "v4only"]` | 默认输出的服务端网络栈；各 Profile 可在自身内部用 `stacks` 单独覆写 |
 | `common.host` | 渲染客户端时必填 | — | 主 VPS（单机或中转机）的 IPv4 / IPv6 或域名；单个入站可通过 `client.host` 覆写；仅执行 `--only server` 时可留空 |
-| `common.inbounds` | 渲染客户端 / `direct` / `forward` / `relay` 中转端时至少 1 项启用 | — | 协议入站数组；声明顺序决定客户端 `Proxy` 与 `Auto` 的优先级（仅渲染 `-t relay-landing` 时无需填写） |
+| `common.inbounds` | 渲染客户端 / `direct` / `forward` / `forward-landing` 时至少 1 项启用 | — | 协议入站数组；声明顺序决定客户端 `Proxy` 与 `Auto` 的优先级 |
 
-### 协议入站结构（`server.common.inbounds[]` 与 `server.profiles.relay.landing.inbound` 共用）
+### 协议入站结构（`server.common.inbounds[]`）
 
 #### 通用字段
 
@@ -62,7 +62,7 @@ config.json
 | `uuid` | 双端 | 是 | 标准 UUID（`sing-box generate uuid`） |
 | `reality.sni` | 双端 | 是 | Reality 伪装 SNI，如 `www.microsoft.com` |
 | `reality.short_id` | 双端 | 是 | 2–16 位偶数长度十六进制（`openssl rand -hex 4`） |
-| `reality.public_key` | 出站（客户端 / relay） | 需出站时 | 43 位 Base64URL 公钥（`sing-box generate reality-keypair`） |
+| `reality.public_key` | 出站（客户端） | 需出站时 | 43 位 Base64URL 公钥（`sing-box generate reality-keypair`） |
 | `reality.private_key` | 入站（服务端） | 需入站时 | 43 位 Base64URL 私钥 |
 | `reality.handshake_host` | 入站（服务端） | 需入站时 | 回落握手目标域名，通常与 `reality.sni` 相同 |
 | `reality.handshake_port` | 入站（服务端） | 否（默认 `443`） | 回落握手目标端口 |
@@ -101,7 +101,7 @@ config.json
 | `ws.max_early_data` / `ws.early_data_header` | 双端 | 否 | 默认 `2048` / `Sec-WebSocket-Protocol` |
 | `client_fingerprint` | 出站 | 否 | 默认 `chrome` |
 
-### `server.profiles`（3 套自包含服务端拓扑）
+### `server.profiles`（2 套自包含服务端拓扑）
 
 各拓扑对应的产物文件名与 `sing-box` 运行时路由行为见 [docs/server.md](server.md)：
 
@@ -109,7 +109,7 @@ config.json
 | --- | --- | --- |
 | `direct` | `{ enabled: true }` | 单机直出（默认开启）；支持可选 `stacks` 覆写，输出 `sing-box*.json` |
 | `forward` | `{ enabled: false, landing_host, landing_stacks? }` | 四层端口透明转发对（零二次加密、无规则分流）；成对输出 `sing-box-forward*.json` + `sing-box-forward-landing*.json`（落地机复用 `server.common.inbounds`） |
-| `relay` | `{ enabled: false, route, landing }` | 协议级二次代理 + 服务端分流对；成对输出 `sing-box-relay*.json` + `sing-box-relay-landing*.json`（落地机承载 `relay.landing.inbound`） |
+
 
 #### `server.profiles.forward` 专属字段
 
@@ -119,20 +119,7 @@ config.json
 | `landing_host` | `""` | 启用时必填：落地机 IP 或域名（写入 `override_address`） |
 | `landing_stacks` | 继承 `server.stacks` | 可选，单独指定转发落地端（`sing-box-forward-landing*.json`）的网络栈 |
 
-#### `server.profiles.relay` 专属字段
-
-| 字段 | 默认值 | 说明 |
-| --- | --- | --- |
-| `stacks` | 继承 `server.stacks` | 可选，单独指定中转端的网络栈 |
-| `route.default` | `"direct"` | `"direct"` 中转直出、仅命中以下规则走 `landing-out`（默认）；`"landing"` 全量走 `landing-out`（不加载规则集） |
-| `route.landing_rule_sets` | `["ai"]` | 仅 `route.default: "direct"` 生效：支持预置别名（`ai`、`netflix`、`tiktok`、`disney`、`youtube`、`google`、`paypal`、`crypto`）或自定义 `.srs` / `.json` 远程 URL |
-| `route.landing_domains` | `[]` | 仅 `route.default: "direct"` 生效：额外走 `landing-out` 的域名后缀列表（如 `["claude.ai", "ip.sb"]`） |
-| `route.download_detour` | `"direct"` | 仅 `route.default: "direct"` 生效：拉取 `.srs` 规则集的出站（海外中转用 `"direct"`，国内中转可改 `"landing-out"`） |
-| `landing.host` | `""` | 落地机 IP 或域名（供中转端生成 `landing-out`；仅渲染 `-t relay-landing` 时可留空） |
-| `landing.stacks` | 继承 `server.stacks` | 可选，单独指定落地端（`sing-box-relay-landing*.json`）的网络栈 |
-| `landing.inbound` | `null` | 落地机入站协议对象（任选 4 种协议之一，如 AnyTLS `443`），同时用于生成中转端 `landing-out` 出站与落地端入站 |
-
-> 3 套拓扑完全自包含且产物互不覆盖，可按需单开或并行启用；单机默认仅开启 `direct`，切换为 `forward` 或 `relay` 时客户端配置无需改动。
+> 2 套拓扑完全自包含且产物互不覆盖，可按需单开或并行启用；单机默认仅开启 `direct`。服务端不再提供协议级二次代理/分流（`relay` 已移除）——如需「落地机经主线中转」，改在客户端 `client.common.landing` 用 `dialer-proxy` 实现（见下文）。
 
 ---
 
@@ -148,6 +135,20 @@ config.json
 | `common.adblock` | 否 | `{ enabled: false, rule_url: "..." }` | 开启后在 `custom_direct` 与 `custom_proxy` 之后注入 `RULE-SET,adblock,REJECT` 及 `rule-provider`（两者均可作为白名单覆盖去广告误杀；自动识别 `.mrs` / `.yaml` / `.list`） |
 | `common.subscribes` | 否 | `{ enabled: false, urls: [] }` | 开启后注入外部 `proxy-providers` 并挂载到 `Proxy` 组的 `use:` |
 | `common.headscale` | 否 | `{ enabled: false, host: "", ips: [], magic_dns_domain: "" }` | 仅自建 Headscale 时开启：注入控制面域名/IP（支持单 IP 或 CIDR，`-v4only` 自动跳过 IPv6）直连与 FakeIP 绕过，并按 Profile 自动路由 `magic_dns_domain` |
+| `common.landing` | 否 | `{ enabled: false, dialer_proxy: "Proxy", host: "", nodes: [] }` | 落地节点列表：开启后注入 `Landing` 组并**全量**改指代理规则（单通道，不分流）；落地节点经 `dialer_proxy` 拨号（见下节） |
+
+#### `client.common` 落地机配置（`client.common.landing`）
+
+当 `enabled: true` 时，客户端注入 `Landing` 选择组并将**全部**代理规则整体改指 `Landing`（单通道全量继承，不分流）：
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `enabled` | `false` | 开启后注入 `Landing` 组并全量改指上述代理规则 |
+| `dialer_proxy` | `"Proxy"` | 落地节点经由的策略组/节点名（默认 `"Proxy"` = 主线出口；落地节点的所有拨号先经主线，主线自身不解密/不承载落地入站） |
+| `host` | `""` | 落地节点默认连接主机 IP/域名；单节点可用 `client.host` 覆写 |
+| `nodes` | `[]` | 落地节点数组（`enabled` 时至少 1 项）：名称用位置简写（如 `US`），仅支持 TCP 协议（`vless-reality` / `anytls` / `vless-ws`），不支持 `hysteria2`（UDP 经 `dialer-proxy` 不稳定）；节点名不得与 `server.common.inbounds` 重名 |
+
+> `Landing` 组候选为 `[落地节点1..n, <dialer_proxy>, Direct]`（如 `[US, Proxy, Direct]`）：选落地节点 → 全量经它落地；选 `Proxy` → 一键回退主线直出；选 `Direct` → 全直连。落地节点不进入 `Proxy` / `Auto` 组（避免 `US(dialer Proxy) -> Proxy -> US -> …` 环）。面板点击逻辑见 [docs/client.md](client.md)。
 
 ### `client.profiles`（场景开关与专属参数）
 
@@ -180,7 +181,7 @@ config.json
 ## CLI 用法与兼容
 
 ```bash
-python config.py --guide                            # 终端打印字段速查与镜像结构说明
+python config.py --help                             # 打印命令行用法 + 字段速查与镜像结构说明
 python config.py --list                             # 查看已注册协议与全部渲染目标
 python config.py --preview                          # 预览输出清单（不写入）
 python config.py                                    # 按 config.json 开关编译全部产物至 dist/
@@ -188,7 +189,6 @@ python config.py --only client                      # 仅编译客户端
 python config.py --only server                      # 仅编译服务端
 python config.py -t router -t router-v4only         # 按客户端 Profile ID 精准渲染
 python config.py -t forward -t forward-landing      # 精准渲染四层透明转发双端（可覆盖 enabled: false）
-python config.py -t relay -t relay-landing          # 精准渲染协议级分流中转双端
 python config.py --example                          # 基于 config.example.json 重新生成 dist-example/（保留占位符）
 python config.py -c /path/to/config.jsonc           # 指定配置文件（支持 JSONC 注释）
 ```
@@ -210,7 +210,7 @@ python config.py -c /path/to/config.jsonc           # 指定配置文件（支�
 | `scripts/node_gen/schema.py` | JSON / JSONC 加载、原始 5 分区兼容转换、按作用域校验与四层端口查重 |
 | `scripts/node_gen/yaml_emit.py` | 纯标准库受控 YAML 序列化器 |
 | `scripts/node_gen/render_client.py` | Mihomo 基座插槽渲染、Profile 矩阵装配、叠加层注入及 `mihomo-clash-nodes.yaml` / `v2ray-nodes.txt` 生成 |
-| `scripts/node_gen/render_server.py` | `sing-box` 基座装配与 `direct` / `forward` 双端 / `relay` 双端 × `dual` / `v4only` 渲染 |
+| `scripts/node_gen/render_server.py` | `sing-box` 基座装配与 `direct` / `forward` 双端 × `dual` / `v4only` 渲染 |
 
 ### 扩展新协议
 

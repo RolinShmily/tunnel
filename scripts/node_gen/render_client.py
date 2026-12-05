@@ -173,7 +173,74 @@ def _build_tailscale_proxy(ts_profile_cfg):
     return proxy
 
 
-def _render_proxies_slot(enabled_inbounds, server_host, ts_profile_cfg, native_tailscale):
+def _render_landing_proxies(common_cfg):
+    """Render landing node proxy definitions (with dialer-proxy), for the proxies: slot."""
+    landing = common_cfg.get("landing", {})
+    if not landing or not bool(landing.get("enabled", False)):
+        return None
+    dialer = str(landing.get("dialer_proxy", "Proxy") or "Proxy").strip()
+    host = str(landing.get("host", "") or "").strip()
+    blocks = []
+    for node in landing.get("nodes", []):
+        if not isinstance(node, dict):
+            continue
+        adapter = get_adapter(node["type"])
+        proxy = adapter.to_mihomo_proxy(node, host)
+        proxy["dialer-proxy"] = dialer
+        blocks.append("\n".join(emit_yaml_list_item_mapping(proxy, indent=2, force_quote_keys=("password", "short-id"))))
+    return "\n\n".join(blocks) if blocks else None
+
+
+def _render_landing_group_slot(common_cfg):
+    """Render the Landing select group (hidden when landing disabled).
+
+    The Landing group is the single-channel switch: when enabled it becomes the
+    target of ALL proxy rules (full inheritance, no per-site split), and it is
+    listed with a trailing 'Proxy' so users can one-click fall back to the main
+    (A) exit. Landing nodes (e.g. US) must NOT appear in Proxy/Auto, otherwise
+    a loop forms: US(dialer Proxy) -> Proxy -> US -> ...
+    """
+    landing = common_cfg.get("landing", {})
+    if not landing or not bool(landing.get("enabled", False)):
+        return ""
+    nodes = [n for n in landing.get("nodes", []) if isinstance(n, dict) and str(n.get("name", "")).strip()]
+    if not nodes:
+        return ""
+
+    dialer = str(landing.get("dialer_proxy", "Proxy") or "Proxy").strip()
+    candidates = "\n".join(f"      - {yaml_scalar(str(n['name']).strip())}" for n in nodes)
+    candidates += f"\n      - {yaml_scalar(dialer)}"
+    candidates += "\n      - Direct"
+
+    return "\n" + "\n".join([
+        "  # Landing: single-channel exit switch (rules redirect here when landing.enabled)",
+        "  - name: Landing",
+        "    type: select",
+        "    proxies:",
+        candidates,
+    ])
+
+
+def _render_tun_profile_slot(profile):
+    tun_cfg = profile.get("tun", {})
+    lines = []
+    auto_redirect = tun_cfg.get("auto_redirect")
+    if auto_redirect is not None:
+        lines.append(f"  auto-redirect: {yaml_scalar(bool(auto_redirect))}")
+
+    lines.append("  auto-detect-interface: true")
+    lines.append(f"  strict-route: {yaml_scalar(bool(tun_cfg.get('strict_route', True)))}")
+    lines.append("  route-exclude-address:")
+    for cidr in PRIVATE_CIDRS:
+        lines.append(f"    - {cidr}")
+    if profile.get("tailscale_mode") != "native":
+        lines.append(f"    - {TAILSCALE_V4_CIDR}")
+        if not profile["v4only"]:
+            lines.append(f"    - {TAILSCALE_V6_CIDR}")
+    return "\n".join(lines)
+
+
+def _render_proxies_slot(enabled_inbounds, server_host, ts_profile_cfg, native_tailscale, common_cfg):
     blocks = []
     for node in enabled_inbounds:
         adapter = get_adapter(node["type"])
@@ -189,10 +256,74 @@ def _render_proxies_slot(enabled_inbounds, server_host, ts_profile_cfg, native_t
         ts_lines = emit_yaml_list_item_mapping(ts_proxy, indent=2, force_quote_keys=("auth-key",))
         blocks.append("\n".join(ts_lines))
 
+    landing_blocks = _render_landing_proxies(common_cfg)
+    if landing_blocks:
+        blocks.append(landing_blocks)
+
     return "\n\n".join(blocks)
 
 
-def _render_tun_profile_slot(profile):
+def _render_rules_slot(common_cfg):
+    """Return (entry_slot, exit_slot) for the active forward target.
+
+    When client.common.landing.enabled, ALL proxy-bound rules are rewritten to
+    target the Landing group (single-channel full inheritance). Direct/CN rules
+    stay untouched. The adblock RULE-SET slot sits between entry and exit so the
+    whitelisting semantics (custom_direct/custom_proxy before REJECT) are kept.
+    """
+    landing = common_cfg.get("landing", {})
+    active_target = "Landing" if (landing and bool(landing.get("enabled", False))) else "Proxy"
+
+    entry = "\n".join([
+        "  - RULE-SET,custom_direct,Direct",
+        "  # drop non-CN QUIC (UDP 443) for HTTP/2 fallback",
+        "  - AND,((NETWORK,udp),(DST-PORT,443),(NOT,((RULE-SET,cn_domain)))),REJECT",
+        f"  - RULE-SET,custom_proxy,{active_target}",
+    ])
+
+    # Preserve the original interleaved order: CN-specific rule-sets (microsoftcn /
+    # applecn / steamcn / cn) must stay BEFORE their generic proxy counterparts so
+    # CN domains keep matching Direct first. ("P" = routed to active_target,
+    # "D" = kept as Direct; third element = trailing no-resolve flag for IP rules.)
+    ordered = [
+        ("RULE-SET,ai_domain", "P", ""),
+        ("RULE-SET,youtube_domain", "P", ""),
+        ("RULE-SET,google_domain", "P", ""),
+        ("RULE-SET,github_domain", "P", ""),
+        ("RULE-SET,onedrive_domain", "P", ""),
+        ("RULE-SET,microsoftcn_domain", "D", ""),
+        ("RULE-SET,microsoft_domain", "P", ""),
+        ("RULE-SET,applecn_domain", "D", ""),
+        ("RULE-SET,apple_domain", "P", ""),
+        ("RULE-SET,telegram_domain", "P", ""),
+        ("RULE-SET,tiktok_domain", "P", ""),
+        ("RULE-SET,netflix_domain", "P", ""),
+        ("RULE-SET,paypal_domain", "P", ""),
+        ("RULE-SET,binance_domain", "P", ""),
+        ("RULE-SET,okx_domain", "P", ""),
+        ("RULE-SET,usd_domain", "P", ""),
+        ("RULE-SET,steamcn_domain", "D", ""),
+        ("RULE-SET,steam_domain", "P", ""),
+        ("RULE-SET,cn!_domain", "P", ""),
+        ("RULE-SET,cn_domain", "D", ""),
+        ("RULE-SET,google_ip", "P", ",no-resolve"),
+        ("RULE-SET,apple_ip", "P", ",no-resolve"),
+        ("RULE-SET,telegram_ip", "P", ",no-resolve"),
+        ("RULE-SET,netflix_ip", "P", ",no-resolve"),
+        ("RULE-SET,cn_ip", "D", ""),
+    ]
+
+    ordered_lines = []
+    for body, kind, suffix in ordered:
+        tgt = "Direct" if kind == "D" else active_target
+        ordered_lines.append(f"  - {body},{tgt}{suffix}")
+    exit_text = "\n".join(ordered_lines) + f"\n\n  - MATCH,{active_target}"
+
+    # entry/exit slots carry their own leading blank line between the adblock
+    # slot and the domain/IP rules; the template keeps the three slot markers
+    # adjacent so empty adblock collapses to exactly one blank line.
+    return entry, "\n" + exit_text
+
     tun_cfg = profile.get("tun", {})
     lines = []
     auto_redirect = tun_cfg.get("auto_redirect")
@@ -431,7 +562,7 @@ def render_client_profile(base_template, profile, config, enabled_inbounds):
     prefix = resolve_ruleset_prefix(common_cfg)
 
     pp_slot, sub_count = _render_proxy_providers_slot(common_cfg, profile)
-    proxies_slot = _render_proxies_slot(enabled_inbounds, server_host, ts_profile_cfg, native_ts)
+    proxies_slot = _render_proxies_slot(enabled_inbounds, server_host, ts_profile_cfg, native_ts, common_cfg)
 
     general_slot = "\n".join([
         f"allow-lan: {yaml_scalar(bool(net_cfg.get('allow_lan', False)))}",
@@ -471,6 +602,8 @@ def render_client_profile(base_template, profile, config, enabled_inbounds):
 
     bootstrap_rules_slot = _render_bootstrap_rules_slot(native_ts, v4only, mirror_rules)
     adblock_rule_slot, adblock_provider_slot = _render_adblock_slots(common_cfg)
+    rules_entry_slot, rules_exit_slot = _render_rules_slot(common_cfg)
+    landing_group_slot = _render_landing_group_slot(common_cfg)
 
     slots = {
         "proxy-providers": pp_slot,
@@ -487,9 +620,12 @@ def render_client_profile(base_template, profile, config, enabled_inbounds):
         "dns-headscale-filter": hs_filter_slot,
         "proxy-group-nodes": proxy_group_slot,
         "auto-group-nodes": auto_group_slot,
+        "landing-group": landing_group_slot,
         "rules-headscale": hs_rules_slot,
         "rules-bootstrap": bootstrap_rules_slot,
+        "rules-entry": rules_entry_slot,
         "rules-adblock": adblock_rule_slot,
+        "rules-exit": rules_exit_slot,
         "rule-providers-adblock": adblock_provider_slot,
     }
 
