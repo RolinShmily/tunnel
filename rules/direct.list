@@ -30,3 +30,29 @@ DOMAIN-SUFFIX,steamcontent.com
 DOMAIN-SUFFIX,tgpro.top
 DOMAIN-SUFFIX,tgpro.net
 DOMAIN-SUFFIX,tgprocs.net
+
+# Rockstar Games & Online (GTAO / RDO) direct
+# Keeps Launcher/web session IP stable across VPN toggles and avoids proxy split on
+# non-443 ROS traffic, BattlEye anti-cheat, and P2P UDP sessions.
+# Boundary: intentionally excludes shared recaptcha.net and arkoselabs.com so other
+# proxied sites' captchas are unaffected and Arkose isn't split across Direct/Proxy.
+DOMAIN-SUFFIX,rockstargames.com
+DOMAIN-SUFFIX,rsg.sc
+DOMAIN-SUFFIX,rsg.ms
+DOMAIN-SUFFIX,rockstarnorth.com
+DOMAIN,gamedownloads-rockstargames-com.akamaized.net
+DOMAIN,media-rockstargames-com.akamaized.net
+DOMAIN,videos-rockstargames-com.akamaized.net
+# BattlEye anti-cheat (required by GTA Online PC)
+DOMAIN-SUFFIX,battleye.com
+# Take-Two / Rockstar AS46555 (ROS / Social Club non-443 & UDP bypass past fake-ip-filter)
+IP-CIDR,104.255.104.0/22,no-resolve
+IP-CIDR,164.153.136.0/22,no-resolve
+IP-CIDR,192.81.240.0/21,no-resolve
+IP-CIDR,198.133.210.0/24,no-resolve
+# Rockstar official GTAO / RDO P2P UDP ports (6672, 61455-61458)
+# Exclude DST-PORT 443 on ephemeral SRC-PORT 61455-61458 so non-CN QUIC still hits REJECT.
+AND,((NETWORK,udp),(SRC-PORT,6672))
+AND,((NETWORK,udp),(DST-PORT,6672))
+AND,((NETWORK,udp),(SRC-PORT,61455-61458),(NOT,((DST-PORT,443))))
+AND,((NETWORK,udp),(DST-PORT,61455-61458))

@@ -7,7 +7,7 @@
 | 文件 | 对应 Provider | 作用 |
 | --- | --- | --- |
 | `tailscale.list` | `tailscale` | 官方 Tailscale 数据面与打洞直连：含 Tailnet 虚拟网段（`100.64.0.0/10`、`fd7a:115c:a1e0::/48`）、MagicDNS 域名（`ts.net`）以及 Tailscale 进程/端口的 UDP 流量（`tailscaled` / `tailscale` / `IPNExtension` UDP、`UDP 41641` 源/目的端口及 `UDP 3478` STUN），保证内网互访与国内设备间 P2P 打洞直连。同时挂载于 `dns.fake-ip-filter`（仅提取其中的 `ts.net` 域名项），防止 MagicDNS 落入 FakeIP |
-| `direct.list` | `custom_direct` | 自定义直连白名单，内置 `.local`、`172.32.0.0/12`、Steam 国内 CDN/CM 修复（`steamcdn-a.akamaihd.net`、`cm.steampowered.com`、`steamserver.net`）、Steam 下载 CDN（`steamcontent.com`）及 TGPRO 社区服直连（`tgpro.top`、`tgpro.net`、`tgprocs.net`）。优先级高于去广告与代理规则，同时挂载于国内 `dns.nameserver-policy` 与 `dns.fake-ip-filter`（仅提取其中域名项），避免自定义直连域名落入 FakeIP |
+| `direct.list` | `custom_direct` | 自定义直连白名单，内置 `.local`、`172.32.0.0/12`、Steam 国内 CDN/CM 修复（`steamcdn-a.akamaihd.net`、`cm.steampowered.com`、`steamserver.net`）、Steam 下载 CDN（`steamcontent.com`）、TGPRO 社区服直连（`tgpro.top`、`tgpro.net`、`tgprocs.net`）及 Rockstar Games / GTAO / RDO 线上直连（R 星域名与 Akamai CDN、`battleye.com`、Take-Two AS46555 IP 段与官方 P2P UDP 端口 `6672` / `61455-61458`）。优先级高于去广告与代理规则，同时挂载于国内 `dns.nameserver-policy` 与 `dns.fake-ip-filter`（仅提取其中域名项），避免自定义直连域名落入 FakeIP |
 | `proxy.list` | `custom_proxy` | 自定义代理白名单，强制指定域名或 IP 走 `Proxy`（默认含 `dns.google`、`cloudflare-dns.com` 以及官方 Tailscale 控制面/官网/DERP TCP 域名 `tailscale.com`、`tailscale.io`；UDP P2P/STUN 由前置的 `tailscale.list` 优先放行直连）。优先级高于去广告规则，可兼作海外域名去广告误杀白名单 |
 
 ## 维护说明
@@ -27,6 +27,20 @@
 | `steamcommunity.com` / `store.steampowered.com` / `api.steampowered.com` | 社区、商店、API | 走 `steam_domain` 默认策略 |
 
 > `steamcdn-a.akamaihd.net` 的直连规则沿用上游 [powerfullz/override-rules](https://github.com/powerfullz/override-rules) `SteamFix.list` 与 dogfight360 方案。该规则的前提是 DNS 能解析到 Akamai 国内节点；若使用 AliDNS DoH 等解析到欧洲节点，实测代理反而快约 200ms，可酌情移除。
+
+### Rockstar Games 与线上模式直连边界
+
+Rockstar 对会话 IP 变动非常敏感：开启/关闭代理或代理组发生故障切换导致出口 IP 变化时，Launcher 客户端与网页端账号会话会被直接踢下线并触发风控。此外，由于 `custom_direct` 挂载于 `dns.fake-ip-filter` 而 `sniffer` 仅嗅探 `80/8080-8880/443/8443`，线上模式（GTA Online / Red Dead Online）的非 443 服务器流量、BattlEye 反作弊与 P2P UDP 联机若仅靠域名规则仍会落入 `MATCH,Proxy`。因此 `direct.list` 按以下边界完整放行：
+
+| 规则类别 | 具体条目 | 用途 | 出口 |
+| --- | --- | --- | --- |
+| R 星主域与 CDN | `rockstargames.com`、`rsg.sc`、`rsg.ms`、`rockstarnorth.com`、`{gamedownloads,media,videos}-rockstargames-com.akamaized.net` | 账号登录（`signin` / `scapi`）、Social Club、ROS 在线服务、前端静态资源与游戏更新下载 | `Direct` |
+| 反作弊 | `battleye.com` | GTA Online PC 必需的 BattlEye 反作弊初始化与更新（避免 FakeIP 导致启动失败） | `Direct` |
+| Take-Two AS46555 IP 段 | `104.255.104.0/22`、`164.153.136.0/22`、`192.81.240.0/21`、`198.133.210.0/24`（`no-resolve`） | 覆盖 ROS / Social Club 等非 443 TCP/UDP 连接，避免返回真实 IP 后因 `sniffer` 端口盲区落回代理（注：AS46555 亦含部分 2K Games 服务） | `Direct` |
+| 官方 P2P UDP 端口 | `UDP 6672`、`UDP 61455-61458`（`SRC-PORT` / `DST-PORT`，其中 `SRC-PORT 61455-61458` 排除 `DST-PORT 443`） | GTAO / RDO 玩家间 P2P 联机与战局同步，且避免临时源端口碰撞误放行非 CN QUIC | `Direct` |
+| 共享验证域（刻意不直连） | `arkoselabs.com`、`recaptcha.net` | 多站点共用验证码域，避免仅直连单子域导致 Arkose 内部 IP 割裂或影响 OpenAI/GitHub 等其他代理站点 | `Proxy` |
+
+> 若本地宽带直连海外 P2P 战局丢包或频繁单人战局，可叠加专用游戏加速器；由于 Mihomo 已将 R 星流量全部放行直连，两者不会互相抢路由。
 
 ### 不内置 `PROCESS-NAME` 游戏进程规则
 
